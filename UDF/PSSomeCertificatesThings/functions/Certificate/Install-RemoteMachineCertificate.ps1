@@ -5,8 +5,9 @@ function Install-RemoteMachineCertificate {
 
     .DESCRIPTION
         Imports the private key as non-exportable, adds intermediate certificates to
-        LocalMachine\CA, and grants Read access to the private key for one or more accounts
-        or groups. Root certificates are not added to the trusted root store.
+        LocalMachine\CA, and optionally grants Read access to the private key for accounts
+        or groups. Without additional accounts, default private-key permissions are kept.
+        Root certificates are not added to the trusted root store.
 
     .PARAMETER Session
         An administrator PSSession to the target computer.
@@ -18,7 +19,8 @@ function Install-RemoteMachineCertificate {
         PFX password.
 
     .PARAMETER ReadAccessAccount
-        Account or group names to grant Read access to the private key.
+        Optional account or group names to grant Read access to the private key.
+        Omit this parameter or pass an empty array to keep default private-key permissions.
     #>
     [CmdletBinding()]
     Param(
@@ -29,9 +31,8 @@ function Install-RemoteMachineCertificate {
         [Parameter(Mandatory)]
         [AllowEmptyString()]
         [securestring]$Password,
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string[]]$ReadAccessAccount
+        [AllowEmptyCollection()]
+        [string[]]$ReadAccessAccount = @()
     )
 
     if (-not (Test-Path -LiteralPath $PfxPath -PathType Leaf)) {
@@ -72,8 +73,6 @@ function Install-RemoteMachineCertificate {
                         $hAccessBySid[$oSid.Value] = [PSCustomObject]@{ Account = $sAccount; SID = $oSid }
                     }
                 }
-                if ($hAccessBySid.Count -eq 0) { throw 'At least one account or group is required.' }
-
                 $pBSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
                 try {
                     $sPlainPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($pBSTR)
@@ -121,30 +120,32 @@ function Install-RemoteMachineCertificate {
                 }
                 if (-not $sKeyFile) { throw 'Private-key file was not found; no certificate was added to the store.' }
 
-                $oAcl = Get-Acl -LiteralPath $sKeyFile
-                foreach ($oIdentity in $hAccessBySid.Values) {
-                    $bHasReadAccess = $false
-                    foreach ($oRule in $oAcl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
-                        if (($oRule.IdentityReference -eq $oIdentity.SID) -and
-                            ($oRule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow) -and
-                            (($oRule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -eq
-                                [System.Security.AccessControl.FileSystemRights]::Read)) {
-                            $bHasReadAccess = $true
-                            break
+                if ($hAccessBySid.Count -gt 0) {
+                    $oAcl = Get-Acl -LiteralPath $sKeyFile
+                    foreach ($oIdentity in $hAccessBySid.Values) {
+                        $bHasReadAccess = $false
+                        foreach ($oRule in $oAcl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+                            if (($oRule.IdentityReference -eq $oIdentity.SID) -and
+                                ($oRule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow) -and
+                                (($oRule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -eq
+                                    [System.Security.AccessControl.FileSystemRights]::Read)) {
+                                $bHasReadAccess = $true
+                                break
+                            }
+                        }
+                        if (-not $bHasReadAccess) {
+                            $oAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+                                $oIdentity.SID, [System.Security.AccessControl.FileSystemRights]::Read,
+                                [System.Security.AccessControl.AccessControlType]::Allow)))
+                        }
+                        $hResult.ReadAccess += [PSCustomObject]@{
+                            Account = $oIdentity.Account
+                            SID = $oIdentity.SID.Value
+                            Status = if ($bHasReadAccess) { 'AlreadyGranted' } else { 'Granted' }
                         }
                     }
-                    if (-not $bHasReadAccess) {
-                        $oAcl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
-                            $oIdentity.SID, [System.Security.AccessControl.FileSystemRights]::Read,
-                            [System.Security.AccessControl.AccessControlType]::Allow)))
-                    }
-                    $hResult.ReadAccess += [PSCustomObject]@{
-                        Account = $oIdentity.Account
-                        SID = $oIdentity.SID.Value
-                        Status = if ($bHasReadAccess) { 'AlreadyGranted' } else { 'Granted' }
-                    }
+                    Set-Acl -LiteralPath $sKeyFile -AclObject $oAcl
                 }
-                Set-Acl -LiteralPath $sKeyFile -AclObject $oAcl
 
                 $oMyStore = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')
                 $oMyStore.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)

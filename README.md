@@ -54,7 +54,7 @@ The main menu offers:
 
 Under **Internal PKI**, **Certificates expiring soon** lets you set report parameters, select a certificate to view its details and CA request metadata, then choose renewal, CSR-only generation, Windows viewer or OpenSSL. CSV export and returning from a detail view reuse the loaded report without querying the PKI again. **PKI health report** checks CA discovery, DNS, CA certificate validity, published templates, CRLs in AD and CRL distribution point endpoints, with CSV export.
 
-Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My and grants key read access to one or more accounts or groups. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
+Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My and optionally grants key read access to additional accounts or groups. Leaving the identity list empty keeps the default private-key permissions and still installs the certificate after confirmation. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
 
 **NetScaler ADC certificate checks** is also available under **Deploy a certificate**, but performs read-only inspection, not deployment. It requires the ADC HTTPS management URL and a read-only Nitro API credential; the script discovers candidate SSL vServers, SNI bindings and explicit Content Switching host rules.
 

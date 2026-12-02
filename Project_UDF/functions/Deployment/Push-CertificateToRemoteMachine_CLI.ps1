@@ -38,15 +38,11 @@
     if (Test-DialogAction $oDeployment) { return $oDeployment }
     if (-not $oDeployment) { return }
     try {
-        $aReadAccessAccounts = Read-CLIDialogArray -Header "Accounts and groups to grant private-key Read access" `
-            -TextBoxHeader "Identity" -HintMessage "Enter one target-resolvable account or group per line (for example DOMAIN\service$, DOMAIN\CertificateReaders, or IIS AppPool\MyPool)." `
+        $aReadAccessAccounts = Read-CLIDialogArray -Header "Additional accounts and groups to grant private-key Read access" `
+            -TextBoxHeader "Identity" -HintMessage "Enter one target-resolvable account or group per line, or leave empty to keep the default private-key permissions." `
             -VisibleLines 4 -AllowCancel
-        if (Test-DialogAction $aReadAccessAccounts) { return $aReadAccessAccounts }
+        if ($null -ne $aReadAccessAccounts -and (Test-DialogAction $aReadAccessAccounts)) { return $aReadAccessAccounts }
         $aReadAccessAccounts = @($aReadAccessAccounts | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique)
-        if ($aReadAccessAccounts.Count -eq 0) {
-            Write-Host 'Enter at least one account or group.' -ForegroundColor Yellow
-            return
-        }
 
         Write-Host ""
         Write-Host "---------------------- Remote certificate push ----------------------" -ForegroundColor Blue
@@ -55,10 +51,10 @@
         Write-Host ("Thumbprint`t: {0}" -f $oDeployment.Certificate.Thumbprint)
         Write-Host ("Store`t`t: LocalMachine\My")
         Write-Host ("Private key`t: non-exportable")
-        Write-Host ("Read access`t: {0}" -f ($aReadAccessAccounts -join ', '))
+        Write-Host ("Read access`t: {0}" -f $(if ($aReadAccessAccounts.Count) { $aReadAccessAccounts -join ', ' } else { '(none added; default permissions)' }))
         Write-Host "---------------------------------------------------------------------" -ForegroundColor Blue
         $sConfirm = Invoke-YesNoCLIDialog -YN -Vertical -Recommended No `
-            -Message "Push this certificate to $sServer and grant the listed identities Read access to its private key?" `
+            -Message "Push this certificate to $sServer with these private-key access settings?" `
             -YesButtonText "&Push certificate" -NoButtonText "&Cancel"
         if ($sConfirm -ne 'Yes') { return }
 
