@@ -267,6 +267,8 @@ namespace PSSomeMSSqlThings {
             1433
         }
         Write-Verbose "Connecting to $ComputerName on TCP port $iPort"
+        $hHandshake = @{ TargetHost = $ComputerName; SslProtocol = $SslProtocol }
+        if ($PSBoundParameters.ContainsKey('TlsDetails')) { $hHandshake.TlsDetails = $TlsDetails }
 
         # 1. TDS: PRELOGIN exchange, then the TLS handshake inside PRELOGIN packets
         $oTdsError = $null
@@ -302,7 +304,7 @@ namespace PSSomeMSSqlThings {
                 throw "Unexpected PRELOGIN answer from $ComputerName (port $iPort)"
             }
             $oTds = New-Object PSSomeMSSqlThings.TdsPreloginStream($oNet)
-            return Invoke-TlsHandshake -Stream $oTds -TargetHost $ComputerName -SslProtocol $SslProtocol -TlsDetails $TlsDetails
+            return Invoke-TlsHandshake -Stream $oTds @hHandshake
         } catch {
             $oTdsError = $_
             Write-Verbose "TDS PRELOGIN failed: $_"
@@ -314,9 +316,19 @@ namespace PSSomeMSSqlThings {
         if ($TdsOnly -or ($oTdsError.Exception.Message -like "*does not support encryption*")) { throw $oTdsError }
         $oTcp = Connect-SqlTcp -ComputerName $ComputerName -Port $iPort -TimeoutMs $iTimeoutMs
         try {
-            return Invoke-TlsHandshake -Stream $oTcp.GetStream() -TargetHost $ComputerName -SslProtocol $SslProtocol -TlsDetails $TlsDetails
+            return Invoke-TlsHandshake -Stream $oTcp.GetStream() @hHandshake
         } catch {
-            throw "Cannot read the certificate of SQL Server on $ComputerName (port $iPort): $($oTdsError.Exception.Message)"
+            $oTlsInner = $_.Exception
+            while ($oTlsInner.InnerException) { $oTlsInner = $oTlsInner.InnerException }
+            $oTdsInner = $oTdsError.Exception
+            while ($oTdsInner.InnerException) { $oTdsInner = $oTdsInner.InnerException }
+            $sHint = if ($oTdsInner -is [System.Net.Sockets.SocketException] -and
+                $oTdsInner.SocketErrorCode -eq [System.Net.Sockets.SocketError]::TimedOut) {
+                " The TCP connection was accepted but the server never answered: a firewall or IPS filtering SQL traffic is likely."
+            } else {
+                ""
+            }
+            throw "Cannot read the certificate of SQL Server on $ComputerName (port $iPort). TDS: $($oTdsInner.Message) Direct TLS: $($oTlsInner.Message)$sHint"
         } finally {
             $oTcp.Close()
         }

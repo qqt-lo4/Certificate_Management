@@ -33,6 +33,10 @@
         $PSBoundParameters of the caller, transformed by Remove/Rename and the
         SwitchParameter/SecureString conversions. Use when the caller has no
         parameter sets and does not rely on default values being picked up.
+
+    .PARAMETER IncludeCommonParameters
+        Keeps the common parameters passed to the caller (Verbose, WhatIf, ErrorAction...),
+        e.g. to forward them to another function. They are excluded by default.
     
     .EXAMPLE
         function Invoke-APICall {
@@ -88,7 +92,8 @@
         which allows it to work correctly even when called from within a PowerShell module where
         scope isolation would otherwise prevent access to the caller's variables.
 
-        Common parameters (Verbose, Debug, ErrorAction, etc.) are automatically excluded.
+        Common parameters (Verbose, Debug, ErrorAction, etc.) are excluded unless
+        -IncludeCommonParameters is used.
     
     .OUTPUTS
         System.Collections.Hashtable
@@ -106,7 +111,9 @@
         [ValidateSet("PlainText", "Masked", "Removed", "Base64")]
         [string]$SecureStringHandling = "PlainText",
 
-        [switch]$Simple
+        [switch]$Simple,
+
+        [switch]$IncludeCommonParameters
     )
     
     Begin {
@@ -291,14 +298,16 @@
         }
         
         # Convert types and apply transformations
+        $aCommonParameters = [System.Management.Automation.Cmdlet]::CommonParameters + [System.Management.Automation.Cmdlet]::OptionalCommonParameters
         $hNewResultAPIParameters = @{}
         foreach ($item in $hResultAPIParameters.Keys) {
+            if (-not $IncludeCommonParameters -and $item -in $aCommonParameters) { continue }
             # Apply renaming if specified
             $newKey = if ($RenameParam.ContainsKey($item)) { $RenameParam[$item] } else { $item }
             $itemValue = $hResultAPIParameters[$item]
             
             if ($null -eq $itemValue) {
-                $hNewResultAPIParameters[$item] = $null
+                $hNewResultAPIParameters[$newKey] = $null
             } else {
                 switch ($itemValue.GetType().Name) {
                     "SwitchParameter" {
