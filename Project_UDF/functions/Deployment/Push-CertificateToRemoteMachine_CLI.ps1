@@ -46,12 +46,14 @@
 
         Write-Host ""
         Write-Host "---------------------- Remote certificate push ----------------------" -ForegroundColor Blue
-        Write-Host ("Computer`t`t: {0}" -f $sServer)
-        Write-Host ("Certificate`t: {0}" -f $oDeployment.Certificate.Subject)
-        Write-Host ("Thumbprint`t: {0}" -f $oDeployment.Certificate.Thumbprint)
-        Write-Host ("Store`t`t: LocalMachine\My")
-        Write-Host ("Private key`t: non-exportable")
-        Write-Host ("Read access`t: {0}" -f $(if ($aReadAccessAccounts.Count) { $aReadAccessAccounts -join ', ' } else { '(none added; default permissions)' }))
+        [pscustomobject][ordered]@{
+            Computer      = $sServer
+            Certificate   = $oDeployment.Certificate.Subject
+            Thumbprint    = $oDeployment.Certificate.Thumbprint
+            Store         = 'LocalMachine\My'
+            'Private key' = 'non-exportable'
+            'Read access' = $(if ($aReadAccessAccounts.Count) { $aReadAccessAccounts -join ', ' } else { '(none added; default permissions)' })
+        } | Format-ListCustom -PropertiesColor Green
         Write-Host "---------------------------------------------------------------------" -ForegroundColor Blue
         $sConfirm = Invoke-YesNoCLIDialog -YN -Vertical -Recommended No `
             -Message "Push this certificate to $sServer with these private-key access settings?" `

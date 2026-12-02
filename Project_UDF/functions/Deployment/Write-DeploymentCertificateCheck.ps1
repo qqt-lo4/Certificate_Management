@@ -14,11 +14,13 @@
     $aDNS = @(Get-CertificateSAN -Certificate $oNewCert -AsList | Where-Object { $_.Type -eq "DNS_NAME" } | ForEach-Object { $_.Value })
     Write-Host ""
     Write-Host "------------------------ Certificate to deploy ------------------------" -ForegroundColor Blue
-    Write-Host ("Subject`t`t: {0}" -f $oNewCert.Subject)
-    Write-Host ("SAN (DNS)`t: {0}" -f ($aDNS -join ", "))
-    Write-Host ("Issuer`t`t: {0}" -f $oNewCert.Issuer)
-    Write-Host ("Valid`t`t: {0} -> {1}" -f $oNewCert.NotBefore, $oNewCert.NotAfter)
-    Write-Host ("Thumbprint`t: {0}" -f $oNewCert.Thumbprint)
+    [pscustomobject][ordered]@{
+        Subject     = $oNewCert.Subject
+        'SAN (DNS)' = $aDNS -join ', '
+        Issuer      = $oNewCert.Issuer
+        Valid       = '{0} -> {1}' -f $oNewCert.NotBefore, $oNewCert.NotAfter
+        Thumbprint  = $oNewCert.Thumbprint
+    } | Format-ListCustom -PropertiesColor Green
     Write-Host "-----------------------------------------------------------------------" -ForegroundColor Blue
     if ($oNewCert.NotAfter -lt (Get-Date)) {
         Write-Host "Warning: this certificate is expired." -ForegroundColor Yellow
