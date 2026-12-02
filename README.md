@@ -44,18 +44,19 @@
 ```
 
 The main menu offers:
-1. **Create CSR, Sign with PKI and create PFX** - Full guided workflow (item-by-item, full DN, or imported from an existing certificate)
-2. **Sign a provided CSR** - Sign a CSR received from someone else
-3. **Advanced certificate generation** - Individual steps for partial workflows
-4. **View a certificate** - Display the details of a certificate
-5. **Push a certificate to a remote computer** - Import a non-exportable PFX into the remote LocalMachine\My store and grant key read access to one or more accounts or groups
+1. **New Certificate Request** - Generate a CSR from individual fields, a full DN or an existing certificate, for an internal or external CA; also available under **Internal PKI > Advanced certificate generation**
+2. **Internal PKI** - Full guided CSR/signing/PFX workflow, signing a provided CSR, advanced generation steps, certificates expiring soon and the PKI health report
+3. **External PKI** - **Nameshield**: view certificates, order a certificate or retrieve an ordered certificate
+4. **Deploy a certificate** - Push a certificate to a remote server, deploy to RDS or SQL Server, or inspect NetScaler ADC certificates
+5. **View a certificate** - Display the details of a certificate
 6. **Export / Convert certificate** - Convert a PFX to other formats
-7. **Change the certificate of an application server** - **RDS server** or **SQL Server**; SQL Server private-key export is disabled by default and can be explicitly allowed during deployment
-8. **Certificates expiring soon** - Set report parameters, then select a certificate to view its details and CA request metadata before choosing renewal, CSR-only generation, Windows viewer or OpenSSL. Export the list as CSV; returning from a detail view reuses the loaded report without querying the PKI again.
-9. **PKI health report** - Check CA discovery, DNS, CA certificate validity, published templates, CRLs in AD and CRL distribution point endpoints. Findings can be exported to CSV.
-10. **Settings** - Configure selection and report filters
+7. **Settings** - Configure selection and report filters
 
-NetScaler checks are available under **Change the certificate of an application server**. They require the ADC HTTPS management URL and a read-only Nitro API credential; the script discovers candidate SSL vServers, SNI bindings and explicit Content Switching host rules.
+Under **Internal PKI**, **Certificates expiring soon** lets you set report parameters, select a certificate to view its details and CA request metadata, then choose renewal, CSR-only generation, Windows viewer or OpenSSL. CSV export and returning from a detail view reuse the loaded report without querying the PKI again. **PKI health report** checks CA discovery, DNS, CA certificate validity, published templates, CRLs in AD and CRL distribution point endpoints, with CSV export.
+
+Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My and grants key read access to one or more accounts or groups. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
+
+**NetScaler ADC certificate checks** is also available under **Deploy a certificate**, but performs read-only inspection, not deployment. It requires the ADC HTTPS management URL and a read-only Nitro API credential; the script discovers candidate SSL vServers, SNI bindings and explicit Content Switching host rules.
 
 The expiry report uses `ReportTemplateFilter`, `ReportTemplateExcludeFilter` and `ReportDaysAhead` in `input/config.json`. Empty inclusion filter means all templates; excluded templates are removed from both history-window calculation and results. The CSV uses semicolon delimiters for Excel in French regional settings.
 
@@ -154,6 +155,15 @@ The `input/config.json` file allows filtering CA and template lists using regex 
 These filters can also be edited from the **Settings** menu.
 
 ## Release Notes
+
+### 3.0 (2026-12-02)
+- Reorganized the main menu into **Internal PKI**, **External PKI** and **Deploy a certificate**, with certificate viewing, export/conversion and settings still directly accessible. Remote-server imports are grouped with RDS and SQL Server deployment; NetScaler remains explicitly read-only certificate inspection.
+- Added **New Certificate Request** directly to the main menu for CSR generation independently of the issuing CA, while retaining the entry under **Internal PKI > Advanced certificate generation**.
+- Added **Nameshield** under **External PKI**, supporting OTE and Production: view account certificates, order certificates with product, duration, contact, organization and SAN validation, then retrieve the delivered certificate and chain and build the PFX. Production orders require explicit confirmation; order information is saved in CertInfo.json.
+- Moved project-specific functions out of the main script into categorized subfolders of **Project_UDF**, with one file per function; reusable modules remain under **UDF**.
+- Added a generic schema-based JSON configuration editor with defaults, regex or script validation and typed values. Configuration references are updated and success is confirmed only after a successful save; cancellation and save errors leave the caller's configuration unchanged.
+- Reused **Format-ListCustom** for certificate and report details, with optional filtering of null or empty properties, and made script validation take precedence over regex validation in textboxes.
+- PFX creation now asks whether to continue without the root certificate when it cannot be found.
 
 ### 2.12 (2026-11-23)
 - Added RDP listener certificate inspection: `host:3389` tries direct TLS, SQL Server and RDP concurrently, while `rdp://host[:port]` selects RDP directly (port 3389 by default). The certificate is read during RDP TLS negotiation without sending credentials.

@@ -446,17 +446,17 @@
             if ($this.LastTestedText -eq $this.Text) {
                 return $this.LastValidation
             } else {
-                $this.LastValidation, $this.LastValidationDetails = if ($this.Regex) {
-                    $bValidationResult = Select-String -InputObject $this.Text -Pattern $this.Regex -AllMatches
-                    $bValidationResult -ne $null
-                    $bValidationResult
-                } else {
+                $this.LastValidation, $this.LastValidationDetails = if ($this.ValidationScript) {
                     $bValidationResult = Invoke-Command -ScriptBlock $this.ValidationScript -ArgumentList $this.Text
                     if ($bValidationResult) {
                         $true, $bValidationResult
                     } else {
                         $false, $false
                     }
+                } else {
+                    $bValidationResult = Select-String -InputObject $this.Text -Pattern $this.Regex -AllMatches
+                    $bValidationResult -ne $null
+                    $bValidationResult
                 }
                 $this.LastTestedText = $this.Text
                 return $this.LastValidation

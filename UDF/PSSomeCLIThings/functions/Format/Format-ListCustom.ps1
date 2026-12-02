@@ -29,6 +29,10 @@ function Format-ListCustom {
         Array of objects with Property, Color, Pattern, ColorGroups, and AllMatches
         properties for applying regex-based color highlighting to specific values.
 
+    .PARAMETER IgnoreEmptyProperties
+        Skip properties whose values are null, empty strings, or empty collections.
+        Zero, false, and whitespace-only strings are retained. Disabled by default.
+
     .OUTPUTS
         Formatted list output to the console with colored property names.
 
@@ -60,7 +64,8 @@ function Format-ListCustom {
         [System.ConsoleColor]$PropertiesColor = (Get-CLIDialogTheme "HeaderForegroundColor"),
         [ValidateSet("Left", "Right")]
         [string]$PropertyAlign = "Left",
-        [object[]]$PropertiesValuesToColor
+        [object[]]$PropertiesValuesToColor,
+        [Switch]$IgnoreEmptyProperties
     )
     process {
         $oInputObject = if ($InputObject -is [hashtable]) {
@@ -69,6 +74,14 @@ function Format-ListCustom {
             $InputObject
         }
         $properties = $oInputObject.PSObject.Properties
+
+        if ($IgnoreEmptyProperties) {
+            $properties = $properties | Where-Object {
+                $null -ne $_.Value -and
+                -not ($_.Value -is [string] -and $_.Value.Length -eq 0) -and
+                -not ($_.Value -is [System.Collections.ICollection] -and $_.Value.Count -eq 0)
+            }
+        }
 
         if ($Sort) {
             $properties = $properties | Sort-Object -Property Name -Descending:$Descending

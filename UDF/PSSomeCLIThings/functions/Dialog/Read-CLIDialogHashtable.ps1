@@ -12,6 +12,8 @@
         Each property in the input hashtable can define:
         - The property name (hashtable key)
         - Optional regex validation pattern (Properties[$key].Regex)
+        - Optional ValidationScript (takes precedence over Regex) and ValidationErrorReason
+        - Optional ValueConvertFunction to return typed values
 
         The dialog automatically generates textboxes for all properties, validates input, and returns
         the completed hashtable or $null if cancelled.
@@ -28,6 +30,10 @@
         The hashtable keys become the field labels/names in the dialog.
         Each value should be a hashtable that may contain:
         - Regex: Optional regular expression pattern for validation
+        - ValidationScript: Scriptblock receiving the text and returning true or false
+        - ValidationErrorReason: Message displayed when validation fails
+        - ValueConvertFunction: Scriptblock converting validated text to a typed value
+        - Text: Initial field text
 
     .PARAMETER SeparatorColor
         Color of the separator lines at the top and bottom of the dialog. Default: Blue
@@ -127,7 +133,7 @@
         Module: CLIDialog
         Author: Loïc Ade
         Created: 2025-04-19
-        Version: 1.2.0
+        Version: 1.3.0
         Dependencies: New-CLIDialogSeparator, New-CLIDialogTextBox, New-CLIDialogButton,
                      New-CLIDialogObjectsRow, Invoke-CLIDialog
 
@@ -159,6 +165,9 @@
         VALIDATION:
         - Regex validation is optional per property
         - If Regex is specified, user input must match the pattern
+        - ValidationScript takes precedence when both validation methods are defined
+        - ValidationErrorReason supplies a custom error message
+        - ValueConvertFunction converts the text when the result is collected
         - Validation errors are displayed inline with error details
         - User cannot submit until all validations pass
 
@@ -243,6 +252,10 @@
 
         CHANGELOG:
 
+        Version 1.3.0 - 2026-12-02 - Loïc Ade
+            - Forward ValidationScript, ValidationErrorReason and ValueConvertFunction to textboxes
+            - Support script validation and typed results in schema-based forms
+
         Version 1.0.0 - 2025-04-19 - Loïc Ade
             - Initial release
             - Dynamic form generation from hashtable schema
@@ -289,6 +302,15 @@
             $hTextboxProperties.Name = $p
             if ($Properties[$p].Regex) {
                 $hTextboxProperties.Regex = $Properties[$p].Regex
+            }
+            if ($Properties[$p].ValidationScript) {
+                $hTextboxProperties.ValidationScript = $Properties[$p].ValidationScript
+            }
+            if ($Properties[$p].ValidationErrorReason) {
+                $hTextboxProperties.ValidationErrorReason = $Properties[$p].ValidationErrorReason
+            }
+            if ($Properties[$p].ValueConvertFunction) {
+                $hTextboxProperties.ValueConvertFunction = $Properties[$p].ValueConvertFunction
             }
             if ($Properties[$p].Text) {
                 $hTextboxProperties.Text = $Properties[$p].Text

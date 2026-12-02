@@ -67,6 +67,10 @@
     or root are looked up in the Windows certificate stores (CA / Root / AuthRoot in
     LocalMachine and CurrentUser scope).
 
+.PARAMETER AllowMissingRoot
+    AutoChain mode: forwarded to Get-CertificateChain. Builds the PFX without the root
+    (with a warning) when it cannot be found.
+
 .NOTES
     Author  : Loïc Ade
     Version : 1.2.0
@@ -127,6 +131,8 @@
         [string[]]$CertificateFiles,
         [Parameter(ParameterSetName = "AutoChain")]
         [switch]$IncludeOSStore,
+        [Parameter(ParameterSetName = "AutoChain")]
+        [switch]$AllowMissingRoot,
         [ValidateScript({
             if($_ -and (-not (Test-Path -Path $_ -PathType Leaf))){
                 throw "Private Key file does not exist"
@@ -155,7 +161,7 @@
     if ($PSCmdlet.ParameterSetName -eq "AutoChain") {
         # Reconstruct the chain from the unordered files: write the leaf as -in, and the
         # rest of the chain (intermediates first, root last) as -certfile.
-        $aChain = Get-CertificateChain -CertificateFiles $CertificateFiles -IncludeOSStore:$IncludeOSStore
+        $aChain = Get-CertificateChain -CertificateFiles $CertificateFiles -IncludeOSStore:$IncludeOSStore -AllowMissingRoot:$AllowMissingRoot
         $sStamp = Get-Date -Format "yyyyMMdd_HHmmssfff"
         $sLeafPath = Join-Path $env:TEMP "pfxleaf_$sStamp.cer"
         ConvertTo-PEMCertificate -Certificate $aChain[0] | Out-File -FilePath $sLeafPath -Encoding ascii
