@@ -24,6 +24,7 @@
 - **Certificate Viewer**: Inspect a certificate from a file (PEM, DER, P7B, PFX), an HTTPS or RDP URL, a host or a SQL Server instance, with chain check, then create a new certificate from it
 - **RDS Certificate Deployment**: Push a PFX to a Remote Desktop Services server (Connection Broker roles or standalone RDP listener)
 - **SQL Server Certificate Renewal**: Renew the TLS certificate of a SQL Server instance, prepared without interruption, restart now or later
+- **ESXi Certificate Replacement**: Replace the SSL certificate of a standalone ESXi host through its SOAP API (no PowerCLI); host-generated key on older hosts, your own key and PFX on ESXi 8.0 U3 or later
 - **Expiring Certificates**: Browse certificates approaching expiration, start a prefilled PKI request, or export the list to an Excel-friendly CSV
 - **NetScaler Certificate Checks**: Discover SSL virtual servers through the Nitro API and inspect certificates presented by candidate endpoints
 - **Configurable**: CA/template selection filters plus independent report template include/exclude filters and expiry window
@@ -36,6 +37,7 @@
 - Access to a Windows ADCS Certificate Authority
 - Active Directory module (for CA and template discovery)
 - For RDS and SQL Server renewal: WinRM access and administrator rights on the target server
+- For ESXi: HTTPS access to the host and an account with the Certificate.Manage privilege (root)
 
 ## Quick Start
 
@@ -47,7 +49,7 @@ The main menu offers:
 1. **New Certificate Request** - Generate a CSR from individual fields, a full DN or an existing certificate, for an internal or external CA; also available under **Internal PKI > Advanced certificate generation**
 2. **Internal PKI** - Full guided CSR/signing/PFX workflow, signing a provided CSR, advanced generation steps, certificates expiring soon and the PKI health report
 3. **External PKI** - **Nameshield**: view certificates, order a certificate or retrieve an ordered certificate
-4. **Deploy a certificate** - Push a certificate to a remote server, deploy to RDS or SQL Server, or inspect NetScaler ADC certificates
+4. **Deploy a certificate** - Push a certificate to a remote server, deploy to RDS, SQL Server or a standalone ESXi host, or inspect NetScaler ADC certificates
 5. **View a certificate** - Display the details of a certificate
 6. **Export / Convert certificate** - Convert a PFX to other formats
 7. **Settings** - Configure selection and report filters
@@ -104,6 +106,20 @@ In standalone mode (no Connection Broker), the certificate is imported in `Local
 
 The encryption settings (ForceEncryption...) are never changed: only the certificate is renewed. SQL Server reads its certificate at startup, so a restart of the instance is always needed for the new certificate to be used.
 
+## ESXi Certificate Replacement
+
+For a standalone ESXi host, through the host SOAP API (`HostCertificateManager`), without PowerCLI:
+
+1. **Host** - Enter the host and an account with the Certificate.Manage privilege (root). The current certificate may be self-signed: it is not checked for the connection
+2. **Current state** - Version, configured certificate, certificate presented on HTTPS and SAN
+3. **Certificate**, depending on the host version:
+   - **ESXi 8.0 Update 3 or later**: same choices as for RDS (renewal, new PKI request, existing PFX). The private key and the certificate are sent to the host (`ProvisionServerPrivateKey`, `InstallServerCertificate`) and its services use the certificate at once (`NotifyAffectedServices`)
+   - **Older hosts**: the host generates its key and a CSR from the subject you enter (the key never leaves the host); the CSR is shown (warning when it has no SAN), signed by the internal PKI (CA and template chosen), then installed. The request is saved in `CertInfo.json`
+4. **Checks** - Expiration, chain, host name in the SAN, Server Authentication usage (warnings only)
+5. **Result** - On 8.0 U3 or later, the certificate presented afterwards is checked. On older hosts, restart the management agents (DCUI: Troubleshooting Options > Restart Management Agents, or `/etc/init.d/hostd restart` over SSH); virtual machines keep running
+
+The trusted CA list of the host is not changed.
+
 ## Workflow
 
 1. **Certificate Object** - Enter the Distinguished Name (item-by-item or full DN format)
@@ -128,6 +144,7 @@ Certificate_Management/
 ├── working/                      # Generated certificates
 ├── UDF/                          # PowerShell modules
 │   ├── PSSomeActiveDirectoryThings/
+│   ├── PSSomeAPIThings/          # Web request helpers (self-signed certificates)
 │   ├── PSSomeAuthThings/
 │   ├── PSSomeCertificatesThings/ # OpenSSL, CSR, PKI functions
 │   ├── PSSomeCLIThings/          # CLI dialog framework
@@ -136,7 +153,9 @@ Certificate_Management/
 │   ├── PSSomeFileThings/         # 7-Zip archives, safe file names
 │   ├── PSSomeMSSqlThings/        # SQL Server instances, certificate read and renewal
 │   ├── PSSomeNetworkThings/      # Network utilities
-│   └── PSSomeRDSThings/          # RDS certificate read / deployment
+│   ├── PSSomeRDSThings/          # RDS certificate read / deployment
+│   └── PSSomeVMwareThings/       # ESXi / vCenter APIs, ESXi certificate replacement
+├── Project_UDF/                  # Project-specific functions
 ├── LICENSE
 └── README.md
 ```
@@ -155,6 +174,11 @@ The `input/config.json` file allows filtering CA and template lists using regex 
 These filters can also be edited from the **Settings** menu.
 
 ## Release Notes
+
+### 3.1 (2026-12-03)
+- Added **ESXi host (standalone)** under **Deploy a certificate**: replaces the SSL certificate of a standalone ESXi host through its SOAP API, without PowerCLI. On ESXi 8.0 Update 3 or later, the usual certificate choices are used and the host takes the certificate into account at once; on older hosts, the host generates its key and CSR, the CSR is signed by the internal PKI, and the management agents must be restarted afterwards.
+- New ESXi certificate functions in **PSSomeVMwareThings**; **PSSomeAPIThings** is now loaded.
+- Fixed PFX creation and private key extraction with an empty password on Windows PowerShell 5.1.
 
 ### 3.0 (2026-12-02)
 - Reorganized the main menu into **Internal PKI**, **External PKI** and **Deploy a certificate**, with certificate viewing, export/conversion and settings still directly accessible. Remote-server imports are grouped with RDS and SQL Server deployment; NetScaler remains explicitly read-only certificate inspection.

@@ -3,7 +3,7 @@
     [string]$WorkingDir
 )
 
-$iModulesCount = 13
+$iModulesCount = 15
 $i = 0
 
 #region Include
@@ -16,6 +16,8 @@ Get-ChildItem -Path (Join-Path $PSScriptRoot "tools") -Recurse -Include '*.exe',
 
 Write-Progress -Activity "Loading script modules" -Status "PSSomeActiveDirectoryThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeActiveDirectoryThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeAPIThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeAPIThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeAuthThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeAuthThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeCertificatesThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
@@ -38,13 +40,15 @@ Write-Progress -Activity "Loading script modules" -Status "PSSomeNetScalerThings
 Import-Module $PSScriptRoot\UDF\PSSomeNetScalerThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeRDSThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeRDSThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeVMwareThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeVMwareThings -Force
 Write-Progress -Activity "Loading script modules" -Status "Project_UDF" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\Project_UDF -Force
 Write-Progress -Activity "Loading script modules" -Status "Loading end" -PercentComplete 100 -Completed
 #endregion Include
 
 #region script info
-#scriptVersion=3.0
+#scriptVersion=3.1
 #endregion script info
 
 #region Release notes
@@ -235,6 +239,21 @@ Changed:
 - Reused Format-ListCustom for details with optional empty-property filtering, and made
     textbox script validation take precedence over regex validation.
 
+3.1 (2026-12-03):
+- Added "ESXi host (standalone)" under Deploy a certificate: replaces the SSL certificate of a
+  standalone ESXi host through its SOAP API (no PowerCLI). The way depends on the host version:
+  - ESXi 8.0 Update 3 or later: the usual choices (renewal, new PKI request, existing PFX); the
+    private key and the certificate are sent to the host, whose services use it at once.
+  - Older hosts: the host generates its key and a CSR (the key never leaves it), the CSR is
+    signed by the internal PKI (CA and template chosen), the certificate is installed, then the
+    management agents must be restarted (DCUI or SSH). The request is saved in CertInfo.json.
+- New ESXi certificate functions in PSSomeVMwareThings: Get-ESXiHostCertificate,
+  New-ESXiCertificateSigningRequest, Set-ESXiHostCertificate. PSSomeAPIThings is now loaded
+  (needed by PSSomeVMwareThings for self-signed host certificates).
+- "Sign a provided CSR" now shares its PKI signing steps with the ESXi deployment.
+- Fixed on Windows PowerShell 5.1: a PFX without password could not be created, and the private
+  key of such a PFX could not be extracted (PSSomeCertificatesThings).
+
 #>
 #endregion Release notes
 
@@ -292,6 +311,7 @@ $Menu = New-Menu -Text "What do you want to do?" -Content @(
         New-MenuItem -Text "&Push a certificate to a remote server" -Content { Push-CertificateToRemoteMachine_CLI }
         New-MenuItem -Text "&RDS server" -Content { Set-RDSCertificate_CLI | Out-Null }
         New-MenuItem -Text "&SQL Server" -Content { Set-MSSqlCertificate_CLI }
+        New-MenuItem -Text "ESX&i host (standalone)" -Content { Set-ESXiCertificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }
         New-MenuItem -Text "&NetScaler ADC certificate checks" -Content { Show-NetScalerCertificateCheck_CLI }
     ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
     New-MenuItem -Text "&View a certificate" -Content { Show-Certificate_CLI -OpenSSLPath $OpenSSLPath }
