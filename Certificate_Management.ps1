@@ -253,6 +253,12 @@ Changed:
 - "Sign a provided CSR" now shares its PKI signing steps with the ESXi deployment.
 - Fixed on Windows PowerShell 5.1: a PFX without password could not be created, and the private
   key of such a PFX could not be extracted (PSSomeCertificatesThings).
+- Remote certificate deployment can copy private-key access accounts from another certificate
+    on the target machine whose template is published by the enterprise PKI, or accept accounts
+    entered manually, or keep the default permissions. Added ACLs are limited to Read and verified;
+    broader existing rights or explicit Read denials stop the installation.
+- Yes/No confirmation dialogs can display an ordered summary object above the question, with
+    titled separators, for clearer review of deployment details.
 
 #>
 #endregion Release notes
