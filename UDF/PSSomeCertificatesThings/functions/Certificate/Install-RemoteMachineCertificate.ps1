@@ -125,12 +125,20 @@ function Install-RemoteMachineCertificate {
                     foreach ($oIdentity in $hAccessBySid.Values) {
                         $bHasReadAccess = $false
                         foreach ($oRule in $oAcl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+                            if ($oRule.IdentityReference -eq $oIdentity.SID) {
+                                if ($oRule.AccessControlType -eq 'Deny' -and ($oRule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read)) {
+                                    throw "Read access is denied for '$($oIdentity.Account)'; private-key permissions were not changed."
+                                }
+                                $eReadOnly = [System.Security.AccessControl.FileSystemRights]::Read -bor [System.Security.AccessControl.FileSystemRights]::Synchronize
+                                if ($oRule.AccessControlType -eq 'Allow' -and ($oRule.FileSystemRights -band (-bnot $eReadOnly))) {
+                                    throw "'$($oIdentity.Account)' already has permissions beyond Read; private-key permissions were not changed."
+                                }
+                            }
                             if (($oRule.IdentityReference -eq $oIdentity.SID) -and
                                 ($oRule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow) -and
                                 (($oRule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -eq
                                     [System.Security.AccessControl.FileSystemRights]::Read)) {
                                 $bHasReadAccess = $true
-                                break
                             }
                         }
                         if (-not $bHasReadAccess) {
@@ -145,6 +153,16 @@ function Install-RemoteMachineCertificate {
                         }
                     }
                     Set-Acl -LiteralPath $sKeyFile -AclObject $oAcl
+                    $oSavedAcl = Get-Acl -LiteralPath $sKeyFile -ErrorAction Stop
+                    foreach ($oIdentity in $hAccessBySid.Values) {
+                        $aSavedRules = @($oSavedAcl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference -eq $oIdentity.SID })
+                        $eRead = [System.Security.AccessControl.FileSystemRights]::Read
+                        $eReadOnly = $eRead -bor [System.Security.AccessControl.FileSystemRights]::Synchronize
+                        if (-not ($aSavedRules | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $eRead) -eq $eRead }) -or
+                            ($aSavedRules | Where-Object { ($_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band (-bnot $eReadOnly))) -or ($_.AccessControlType -eq 'Deny' -and ($_.FileSystemRights -band $eRead)) })) {
+                            throw "Read-only ACL verification failed for '$($oIdentity.Account)'."
+                        }
+                    }
                 }
 
                 $oMyStore = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')

@@ -14,6 +14,15 @@ function Invoke-YesNoCLIDialog {
         The question or message to display to the user. This parameter is mandatory.
         Example: "Do you want to continue?", "Delete this file?", "Save changes?"
 
+    .PARAMETER InputObject
+        Optional hashtable, ordered dictionary or PSCustomObject displayed as read-only
+        properties above the question. Dictionary and property order is preserved;
+        array values are displayed on separate lines. All supplied properties are shown.
+
+    .PARAMETER InputObjectHeader
+        Optional title in the separator above the object. A second separator is displayed
+        below the object, before the question. Used only when InputObject has properties.
+
     .PARAMETER YNC
         Switch parameter (ParameterSet "YNC", default). Creates a dialog with Yes, No, and Cancel buttons.
         This is the most common configuration for operations that can be confirmed, declined, or aborted.
@@ -176,6 +185,9 @@ function Invoke-YesNoCLIDialog {
     Param(
         [Parameter(Mandatory)]
         [string]$Message,
+        [ValidateScript({ $_ -is [System.Collections.IDictionary] -or $_ -is [pscustomobject] })]
+        [object]$InputObject,
+        [string]$InputObjectHeader,
         [Parameter(ParameterSetName = "YNC")]
         [switch]$YNC,
         [Parameter(ParameterSetName = "NC")]
@@ -200,7 +212,30 @@ function Invoke-YesNoCLIDialog {
         [System.ConsoleColor]$FocusedButtonForegroundColor = (Get-CLIDialogTheme "FocusedForegroundColor"),
         [System.ConsoleColor]$FocusedButtonBackgroundColor = (Get-CLIDialogTheme "FocusedBackgroundColor")
     )
-    $aCliDialogRows = @(New-CLIDialogText -Text $Message -ForegroundColor $HeaderForegroundColor -BackgroundColor $HeaderBackgroundColor -AddNewLine)
+    $aCliDialogRows = @()
+    if ($null -ne $InputObject) {
+        $aProperties = @(if ($InputObject -is [System.Collections.IDictionary]) {
+            foreach ($oKey in $InputObject.Keys) { [pscustomobject]@{ Name = [string]$oKey; Value = $InputObject[$oKey] } }
+        } else {
+            foreach ($oProperty in $InputObject.PSObject.Properties) { [pscustomobject]@{ Name = $oProperty.Name; Value = $oProperty.Value } }
+        })
+        if ($aProperties.Count -gt 0) {
+            $aCliDialogRows += New-CLIDialogSeparator -AutoLength -Text $InputObjectHeader -ForegroundColor Blue
+            $iHeaderWidth = ($aProperties | ForEach-Object { $_.Name.Length } | Measure-Object -Maximum).Maximum
+            foreach ($oProperty in $aProperties) {
+                $aText = @(foreach ($oValue in @($oProperty.Value)) {
+                    if ($null -eq $oValue) { '(null)' }
+                    elseif ($oValue -is [System.Security.SecureString] -or $oValue -is [System.Management.Automation.PSCredential]) { '***' }
+                    else { [string]$oValue }
+                })
+                if ($aText.Count -eq 0) { $aText = @('(empty)') }
+                $aCliDialogRows += New-CLIDialogProperty -Header $oProperty.Name -Text $aText -SeparatorLocation $iHeaderWidth `
+                    -HeaderForegroundColor $HeaderForegroundColor -HeaderBackgroundColor $HeaderBackgroundColor
+            }
+            $aCliDialogRows += New-CLIDialogSeparator -AutoLength -ForegroundColor Blue
+        }
+    }
+    $aCliDialogRows += New-CLIDialogText -Text $Message -ForegroundColor $HeaderForegroundColor -BackgroundColor $HeaderBackgroundColor -AddNewLine
     if ($Vertical) {
         if ($PSCmdlet.ParameterSetName.Contains("Y")) {
             $aCliDialogRows += if ($SpaceBefore -gt 0) {
