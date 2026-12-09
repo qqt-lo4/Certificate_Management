@@ -56,7 +56,7 @@ The main menu offers:
 
 Under **Internal PKI**, **Certificates expiring soon** lets you set report parameters, select a certificate to view its details and CA request metadata, then choose renewal, CSR-only generation, Windows viewer or OpenSSL. CSV export and returning from a detail view reuse the loaded report without querying the PKI again. **PKI health report** checks CA discovery, DNS, CA certificate validity, published templates, CRLs in AD and CRL distribution point endpoints, with CSV export.
 
-Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My and optionally grants key read access to additional accounts or groups. Leaving the identity list empty keeps the default private-key permissions and still installs the certificate after confirmation. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
+Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My. Choose to copy private-key access accounts from another certificate on the target machine whose template is published by the enterprise PKI, enter accounts manually, or keep the default permissions. Added ACLs grant Read only; broader existing rights or explicit Read denials stop installation. A titled confirmation dialog displays the target, certificate and access settings before deployment. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
 
 **NetScaler ADC certificate checks** is also available under **Deploy a certificate**, but performs read-only inspection, not deployment. It requires the ADC HTTPS management URL and a read-only Nitro API credential; the script discovers candidate SSL vServers, SNI bindings and explicit Content Switching host rules.
 
@@ -179,6 +179,8 @@ These filters can also be edited from the **Settings** menu.
 - Added **ESXi host (standalone)** under **Deploy a certificate**: replaces the SSL certificate of a standalone ESXi host through its SOAP API, without PowerCLI. On ESXi 8.0 Update 3 or later, the usual certificate choices are used and the host takes the certificate into account at once; on older hosts, the host generates its key and CSR, the CSR is signed by the internal PKI, and the management agents must be restarted afterwards.
 - New ESXi certificate functions in **PSSomeVMwareThings**; **PSSomeAPIThings** is now loaded.
 - Fixed PFX creation and private key extraction with an empty password on Windows PowerShell 5.1.
+- Remote certificate deployment can copy private-key access accounts from another certificate on the target whose template is published by the enterprise PKI, accept manually entered accounts, or keep default permissions. Added ACLs are limited to Read and verified; broader existing rights or explicit Read denials stop installation.
+- Yes/No confirmation dialogs can display an ordered summary object between titled separators above the question.
 
 ### 3.0 (2026-12-02)
 - Reorganized the main menu into **Internal PKI**, **External PKI** and **Deploy a certificate**, with certificate viewing, export/conversion and settings still directly accessible. Remote-server imports are grouped with RDS and SQL Server deployment; NetScaler remains explicitly read-only certificate inspection.
