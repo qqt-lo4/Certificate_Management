@@ -13,7 +13,9 @@
           WaitMs when nothing is there; may return no byte);
         - Send: scriptblock ($Transport, [byte[]]$Data);
         - IsOpen: scriptblock ($Transport) returning whether data can still come and be sent;
-        - Close: scriptblock ($Transport).
+        - Close: scriptblock ($Transport);
+        - optional, for Enter-Shell: Resize, scriptblock ($Transport, [int]$Columns, [int]$Rows)
+          telling the server the new terminal size, and Columns / Rows, the current size.
 
     .PARAMETER Transport
         Transport object.

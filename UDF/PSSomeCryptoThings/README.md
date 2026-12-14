@@ -185,6 +185,10 @@ Functions marked *(internal)* are building blocks of the other functions; they a
 - The code follows the standards and is checked against their test vectors (RFC 7748, RFC 8032, RFC 6979, RFC 9106, NIST SP 800-38A, bcrypt_pbkdf), but it has not been audited.
 - Big-integer arithmetic in PowerShell is not constant-time: do not use the module where an attacker can measure timings of operations on long-term private keys at scale. In SSH, the client signs once per connection, which limits this exposure.
 
+## Tests
+
+`tests\Test-CryptoThings.ps1` checks the module against published test vectors (RFC 7748, RFC 8032, RFC 6979, RFC 6070, NIST SP 800-38A), against .NET (RSA signatures) and the native helpers against the PowerShell code. Its private key part reads the keys made by `PSSomeSshThings\tests\New-SshTestKeys.ps1` (`-KeyFolder` to give another folder) and is skipped without them. Run it with Windows PowerShell 5.1 and PowerShell 7.
+
 ## License
 
 This project is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).

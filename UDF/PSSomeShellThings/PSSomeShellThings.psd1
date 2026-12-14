@@ -5,7 +5,7 @@
     RootModule        = 'PSSomeShellThings.psm1'
 
     # Version number of this module
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.1.0'
 
     # ID used to uniquely identify this module
     GUID              = '07f08505-1a0c-4da7-b1c8-686eff12bafc'

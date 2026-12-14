@@ -5,7 +5,7 @@
     RootModule        = 'PSSomeCryptoThings.psm1'
 
     # Version number of this module
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.0.1'
 
     # ID used to uniquely identify this module
     GUID              = 'e5c05fed-4575-4769-8e20-5b3c08450e0a'

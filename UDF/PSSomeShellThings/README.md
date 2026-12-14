@@ -36,10 +36,20 @@ $null = Read-ShellText $sh -Expect '#\s*$'
 Send-ShellText $sh "copy running-config startup-config"
 $r = Wait-ShellPattern $sh ([ordered]@{ Confirm = '\[confirm\]|\?\s*$'; Prompt = '#\s*$' }) -Response @{ Confirm = "" }
 
+# Interactive terminal in the console, in the middle of a script (Ctrl+] gives the hand back)
+Enter-Shell $sh
+Invoke-ShellCommand $sh "show clock"      # the shell is still open
+
 Close-Shell $sh
 ```
 
 ## Functions
+
+### Terminal (1 public)
+
+| Function | Description |
+|---|---|
+| `Enter-Shell` | Uses a shell interactively in the current console: keys sent as a terminal sends them, output written as is (colors, full-screen applications), terminal size following the console window; Ctrl+] gives the hand back with the shell still open (`-Close` to close it) |
 
 ### Shell (7 public)
 
@@ -72,12 +82,17 @@ A protocol module gives `New-ShellState` a transport object with `Name`, `Comput
 | `Send` | `($Transport, [byte[]]$Data)` | Sends bytes |
 | `IsOpen` | `($Transport)` → `bool` | Whether data can still come and be sent |
 | `Close` | `($Transport)` | Closes the shell |
+| `Resize` (optional) | `($Transport, [int]$Columns, [int]$Rows)` | Tells the server the new terminal size (used by `Enter-Shell`), with `Columns` and `Rows` holding the current size |
 
 ## Output cleaning
 
 - CSI, OSC and charset escape sequences are removed; an escape sequence cut between two reads is completed with the next one.
 - Backspaces are applied, a lone carriage return followed by text rewrites the current line, and the cursor moves of Windows ConPTY become line breaks.
 - The pager prompts (`-PagerPattern` of the protocol cmdlets: `--More--`, `<--- More --->`, `Press any key to continue`...) are answered with `-PagerResponse` (a space) and removed from the output.
+
+## Tests
+
+The module is tested through the protocol modules, which drive real shells: `PSSomeSshThings\tests` (Windows OpenSSH server, SSH-1 test server) and `PSSomeTelnetThings\tests` (Telnet test server emulating a switch).
 
 ## License
 
