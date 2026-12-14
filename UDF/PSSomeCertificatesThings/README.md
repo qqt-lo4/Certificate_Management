@@ -1,11 +1,10 @@
-### Other
 # PSSomeCertificatesThings
 
 A PowerShell module for certificate management utilities: PKI and CA operations, CSR creation and signing, CRL retrieval, and OpenSSL helpers.
 
 ## Features
 
-### Other
+### Other (18 functions)
 
 | Function | Description |
 |----------|-------------|
