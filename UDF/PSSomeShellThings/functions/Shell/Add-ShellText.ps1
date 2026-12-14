@@ -1,4 +1,4 @@
-﻿function Add-SshShellText {
+﻿function Add-ShellText {
     <#
     .SYNOPSIS
         Appends terminal output to the clean buffer of a shell (internal).
@@ -10,7 +10,7 @@
         packets is completed with the next one.
 
     .PARAMETER Shell
-        Shell (New-SshShell).
+        Shell (New-ShellState).
 
     .PARAMETER Text
         Decoded text.

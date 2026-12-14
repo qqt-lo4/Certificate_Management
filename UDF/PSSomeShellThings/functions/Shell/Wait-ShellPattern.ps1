@@ -1,4 +1,4 @@
-﻿function Wait-SshShell {
+﻿function Wait-ShellPattern {
     <#
     .SYNOPSIS
         Waits for one of several patterns in the output of a shell, answering some of them on the way (like expect).
@@ -11,7 +11,7 @@
         result says which pattern matched.
 
     .PARAMETER Shell
-        Shell (New-SshShell).
+        Shell (New-SshShell, New-TelnetSession...).
 
     .PARAMETER Pattern
         Patterns: string array, or ordered dictionary name -> regular expression.
@@ -35,8 +35,8 @@
         PSCustomObject: Name, Match, Output (text up to and including the match), Responses, TimedOut.
 
     .EXAMPLE
-        Send-SshShell $sh "copy running-config startup-config"
-        $r = Wait-SshShell $sh ([ordered]@{ Confirm = '\[confirm\]|\?\s*$'; Prompt = '#\s*$' }) -Response @{ Confirm = "" }
+        Send-ShellText $sh "copy running-config startup-config"
+        $r = Wait-ShellPattern $sh ([ordered]@{ Confirm = '\[confirm\]|\?\s*$'; Prompt = '#\s*$' }) -Response @{ Confirm = "" }
 
     .NOTES
         Author  : Loïc Ade
@@ -57,7 +57,7 @@
         [int]$MaxResponses = 10,
         [switch]$NoThrow
     )
-    Assert-SshSession $Shell.Session
+    Assert-Shell $Shell
     $aPatterns = New-Object System.Collections.Generic.List[object]
     if ($Pattern -is [System.Collections.IDictionary]) {
         foreach ($sKey in $Pattern.Keys) { $aPatterns.Add([pscustomobject]@{ Name = [string]$sKey; Regex = (New-Object regex ([string]$Pattern[$sKey])) }) }
@@ -82,20 +82,21 @@
             if ($bAnswer -and $iResponses -lt $MaxResponses) {
                 $oAnswer = $Response[$oBestPattern.Name]
                 if ($oAnswer -is [scriptblock]) { $oAnswer = & $oAnswer $oBest }
-                Send-SshShell -Shell $Shell -Text $oAnswer
+                Send-ShellText -Shell $Shell -Text $oAnswer
                 $iResponses++
                 continue
             }
             return [pscustomobject]@{ Name = $oBestPattern.Name; Match = $oBest.Value; Output = $oOutput.ToString(); Responses = $iResponses; TimedOut = $false }
         }
         $iLeft = $TimeoutSec * 1000 - [int]$oWatch.ElapsedMilliseconds
-        if ($iLeft -le 0 -or $Shell.Channel.Closed) {
+        $bClosed = -not (Test-ShellOpen $Shell)
+        if ($iLeft -le 0 -or $bClosed) {
             $null = $oOutput.Append($Shell.Buffer.ToString())
             $Shell.Buffer.Length = 0
-            $sReason = if ($Shell.Channel.Closed) { "the shell was closed" } else { "timeout ($TimeoutSec s)" }
-            if (-not $NoThrow) { throw "Wait-SshShell: $sReason before any of: $(($aPatterns | ForEach-Object { $_.Name }) -join ', '). Last output: $((($oOutput.ToString() -split "`n") | Select-Object -Last 3) -join ' | ')" }
+            $sReason = if ($bClosed) { "the connection was closed" } else { "timeout ($TimeoutSec s)" }
+            if (-not $NoThrow) { throw "Wait-ShellPattern: $sReason before any of: $(($aPatterns | ForEach-Object { $_.Name }) -join ', '). Last output: $((($oOutput.ToString() -split "`n") | Select-Object -Last 3) -join ' | ')" }
             return [pscustomobject]@{ Name = $null; Match = $null; Output = $oOutput.ToString(); Responses = $iResponses; TimedOut = $true }
         }
-        $null = Update-SshShellBuffer $Shell ([Math]::Min($iLeft, 200))
+        $null = Update-ShellBuffer $Shell ([Math]::Min($iLeft, 200))
     }
 }

@@ -1,4 +1,4 @@
-﻿function Invoke-SshShellCommand {
+﻿function Invoke-ShellCommand {
     <#
     .SYNOPSIS
         Runs a command in a shell and returns its output, without the echoed command and the prompt.
@@ -9,7 +9,7 @@
         not come back within TimeoutSec.
 
     .PARAMETER Shell
-        Shell (New-SshShell).
+        Shell (New-SshShell, New-TelnetSession...).
 
     .PARAMETER Command
         Command line.
@@ -27,7 +27,7 @@
         System.String[] (output lines), or System.String with -Raw.
 
     .EXAMPLE
-        $config = Invoke-SshShellCommand $sh "show running-config" -TimeoutSec 120
+        $config = Invoke-ShellCommand $sh "show running-config" -TimeoutSec 120
 
     .NOTES
         Author  : Loïc Ade
@@ -46,12 +46,12 @@
         [switch]$Raw
     )
     $sPrompt = if ($Prompt) { $Prompt } else { $Shell.Prompt }
-    if (-not $sPrompt) { throw "Invoke-SshShellCommand needs a prompt pattern: New-SshShell -Prompt or -Prompt here." }
+    if (-not $sPrompt) { throw "Invoke-ShellCommand needs a prompt pattern: -Prompt when the shell is opened, or -Prompt here." }
     # Whatever is still pending belongs to a previous output
-    $null = Update-SshShellBuffer $Shell 0
+    $null = Update-ShellBuffer $Shell 0
     $Shell.Buffer.Length = 0
-    Send-SshShell -Shell $Shell -Text $Command
-    $oResult = Wait-SshShell -Shell $Shell -Pattern @($sPrompt) -TimeoutSec $TimeoutSec -NoThrow
+    Send-ShellText -Shell $Shell -Text $Command
+    $oResult = Wait-ShellPattern -Shell $Shell -Pattern @($sPrompt) -TimeoutSec $TimeoutSec -NoThrow
     if ($oResult.TimedOut) {
         throw "Timeout ($TimeoutSec s) waiting for the prompt after '$Command'. Last output: $((($oResult.Output -split "`n") | Select-Object -Last 3) -join ' | ')"
     }

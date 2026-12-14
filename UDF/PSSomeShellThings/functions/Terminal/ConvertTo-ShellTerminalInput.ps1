@@ -1,7 +1,7 @@
-﻿function ConvertTo-SshTerminalInput {
+﻿function ConvertTo-ShellTerminalInput {
     <#
     .SYNOPSIS
-        Converts a console key press to the bytes a terminal sends (internal).
+        Converts a console key press to the bytes a terminal sends (internal, for the interactive terminals of the protocol modules).
 
     .DESCRIPTION
         Arrows, Home/End, Insert/Delete, Page Up/Down and F1-F12 become VT/xterm escape sequences;
