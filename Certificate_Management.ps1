@@ -56,7 +56,7 @@ Write-Progress -Activity "Loading script modules" -Status "Loading end" -Percent
 #endregion Include
 
 #region script info
-#scriptVersion=3.1
+#scriptVersion=3.2
 #endregion script info
 
 #region Release notes
@@ -267,6 +267,19 @@ Changed:
     broader existing rights or explicit Read denials stop the installation.
 - Yes/No confirmation dialogs can display an ordered summary object above the question, with
     titled separators, for clearer review of deployment details.
+
+3.2 (2026-12-15):
+- Added deployment to legacy APC Network Management Cards through the P15 certificate format.
+    The workflow probes the card and firmware, checks and pins the SSH host key, uses the PKI P7B
+    chain when it matches the selected leaf certificate, and builds the APC P15 container.
+    Choose to upload the P15 by SCP or retain it beside the PFX for a manual web upload; the
+    manual option displays the P15 SHA-256 fingerprint. The APC header is included by default,
+    with an explicit diagnostic option to omit it. Upload and interface restart require separate
+    confirmations, and HTTPS is checked afterwards.
+- Improved APC P15 metadata to include the certificate chain, cryptlib implicit-trust attribute
+    and PKCS#15 key identifiers.
+- Handled certificates issued immediately during PKI submission without resubmitting the request;
+    also retrieves a certificate if a resubmit reports failure after the CA has issued it.
 
 #>
 #endregion Release notes

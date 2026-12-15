@@ -24,6 +24,7 @@
 - **Certificate Viewer**: Inspect a certificate from a file (PEM, DER, P7B, PFX), an HTTPS or RDP URL, a host or a SQL Server instance, with chain check, then create a new certificate from it
 - **RDS Certificate Deployment**: Push a PFX to a Remote Desktop Services server (Connection Broker roles or standalone RDP listener)
 - **SQL Server Certificate Renewal**: Renew the TLS certificate of a SQL Server instance, prepared without interruption, restart now or later
+- **APC NMC Certificate Deployment**: Build a legacy P15 certificate for an APC Network Management Card, with an adjacent PKI P7B chain when available; upload by SCP or retain for manual web upload
 - **ESXi Certificate Replacement**: Replace the SSL certificate of a standalone ESXi host through its SOAP API (no PowerCLI); host-generated key on older hosts, your own key and PFX on ESXi 8.0 U3 or later
 - **Expiring Certificates**: Browse certificates approaching expiration, start a prefilled PKI request, or export the list to an Excel-friendly CSV
 - **NetScaler Certificate Checks**: Discover SSL virtual servers through the Nitro API and inspect certificates presented by candidate endpoints
@@ -49,7 +50,7 @@ The main menu offers:
 1. **New Certificate Request** - Generate a CSR from individual fields, a full DN or an existing certificate, for an internal or external CA; also available under **Internal PKI > Advanced certificate generation**
 2. **Internal PKI** - Full guided CSR/signing/PFX workflow, signing a provided CSR, advanced generation steps, certificates expiring soon and the PKI health report
 3. **External PKI** - **Nameshield**: view certificates, order a certificate or retrieve an ordered certificate
-4. **Deploy a certificate** - Push a certificate to a remote server, deploy to RDS, SQL Server or a standalone ESXi host, or inspect NetScaler ADC certificates
+4. **Deploy a certificate** - Push a certificate to a remote server, deploy to an APC Network Management Card, RDS, SQL Server or a standalone ESXi host, or inspect NetScaler ADC certificates
 5. **View a certificate** - Display the details of a certificate
 6. **Export / Convert certificate** - Convert a PFX to other formats
 7. **Settings** - Configure selection and report filters
@@ -59,6 +60,8 @@ Under **Internal PKI**, **Certificates expiring soon** lets you set report param
 Under **Deploy a certificate**, **Push a certificate to a remote server** imports a non-exportable PFX into LocalMachine\My. Choose to copy private-key access accounts from another certificate on the target machine whose template is published by the enterprise PKI, enter accounts manually, or keep the default permissions. Added ACLs grant Read only; broader existing rights or explicit Read denials stop installation. A titled confirmation dialog displays the target, certificate and access settings before deployment. SQL Server private-key export is disabled by default and can be explicitly allowed during deployment.
 
 **NetScaler ADC certificate checks** is also available under **Deploy a certificate**, but performs read-only inspection, not deployment. It requires the ADC HTTPS management URL and a read-only Nitro API credential; the script discovers candidate SSL vServers, SNI bindings and explicit Content Switching host rules.
+
+**APC Network Management Card deployment** targets the legacy P15 workflow. It checks the detected card method, pins the SSH host key, and includes the matching P7B chain when available. Choose SCP upload or retain the generated P15 beside the PFX for manual upload; the manual file contains private-key material and should be handled accordingly.
 
 The expiry report uses `ReportTemplateFilter`, `ReportTemplateExcludeFilter` and `ReportDaysAhead` in `input/config.json`. Empty inclusion filter means all templates; excluded templates are removed from both history-window calculation and results. The CSV uses semicolon delimiters for Excel in French regional settings.
 
@@ -175,6 +178,11 @@ The `input/config.json` file allows filtering CA and template lists using regex 
 These filters can also be edited from the **Settings** menu.
 
 ## Release Notes
+
+### 3.2 (2026-12-15)
+- Added APC Network Management Card deployment using the legacy P15 format, with SSH host-key approval, matching PKI P7B chain support, SCP upload or manual P15 retention, optional interface restart and HTTPS verification.
+- Added cryptlib-style implicit-trust metadata and PKCS#15 key identifiers to APC P15 generation.
+- Fixed PKI issuance handling when the CA issues during submission or between submission and resubmit; the certificate is retrieved without an unnecessary resubmit.
 
 ### 3.1 (2026-12-03)
 - Added **ESXi host (standalone)** under **Deploy a certificate**: replaces the SSL certificate of a standalone ESXi host through its SOAP API, without PowerCLI. On ESXi 8.0 Update 3 or later, the usual certificate choices are used and the host takes the certificate into account at once; on older hosts, the host generates its key and CSR, the CSR is signed by the internal PKI, and the management agents must be restarted afterwards.
