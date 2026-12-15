@@ -35,7 +35,8 @@
             if ($hPrebuilt.PSTypeNames -and $hPrebuilt.PSTypeNames[0] -like "DialogResult.Action.*") { continue }
             $oPfx = New-PKISignedCertAndPFX_CLI -OpenSSLPath $OpenSSLPath -ItemsMode -PrebuiltCSR $hPrebuilt -ForWindowsStore
         } else {
-            $hInit = if ($CurrentCertificate) {
+            # "NewBlank" ignores the current certificate (e.g. self-signed with wrong information)
+            $hInit = if ($CurrentCertificate -and $sChoice -ne "NewBlank") {
                 ConvertTo-CertFormValues -Certificate $CurrentCertificate
             } else {
                 @{ CertAndSAN = @{

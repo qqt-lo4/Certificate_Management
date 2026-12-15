@@ -26,6 +26,7 @@
 - **SQL Server Certificate Renewal**: Renew the TLS certificate of a SQL Server instance, prepared without interruption, restart now or later
 - **APC NMC Certificate Deployment**: Build a legacy P15 certificate for an APC Network Management Card, with an adjacent PKI P7B chain when available; upload by SCP or retain for manual web upload
 - **ESXi Certificate Replacement**: Replace the SSL certificate of a standalone ESXi host through its SOAP API (no PowerCLI); host-generated key on older hosts, your own key and PFX on ESXi 8.0 U3 or later
+- **Trellix ePO Console Certificate**: Replace the HTTPS certificate of the ePO console through the Tomcat keystore of the server (no PKCS#1 key file to upload), with a backup, a check after the restart and an automatic rollback
 - **Expiring Certificates**: Browse certificates approaching expiration, start a prefilled PKI request, or export the list to an Excel-friendly CSV
 - **NetScaler Certificate Checks**: Discover SSL virtual servers through the Nitro API and inspect certificates presented by candidate endpoints
 - **Configurable**: CA/template selection filters plus independent report template include/exclude filters and expiry window
@@ -39,6 +40,7 @@
 - Active Directory module (for CA and template discovery)
 - For RDS and SQL Server renewal: WinRM access and administrator rights on the target server
 - For ESXi: HTTPS access to the host and an account with the Certificate.Manage privilege (root)
+- For Trellix ePO: WinRM access and administrator rights on the ePO server, and HTTPS access to the console port (8443 by default) to check the presented certificate
 
 ## Quick Start
 
@@ -50,7 +52,7 @@ The main menu offers:
 1. **New Certificate Request** - Generate a CSR from individual fields, a full DN or an existing certificate, for an internal or external CA; also available under **Internal PKI > Advanced certificate generation**
 2. **Internal PKI** - Full guided CSR/signing/PFX workflow, signing a provided CSR, advanced generation steps, certificates expiring soon and the PKI health report
 3. **External PKI** - **Nameshield**: view certificates, order a certificate or retrieve an ordered certificate
-4. **Deploy a certificate** - Push a certificate to a remote server, deploy to an APC Network Management Card, RDS, SQL Server or a standalone ESXi host, or inspect NetScaler ADC certificates
+4. **Deploy a certificate** - Push a certificate to a remote server, deploy to an APC Network Management Card, RDS, SQL Server, a standalone ESXi host or the Trellix ePO console, or inspect NetScaler ADC certificates
 5. **View a certificate** - Display the details of a certificate
 6. **Export / Convert certificate** - Convert a PFX to other formats
 7. **Settings** - Configure selection and report filters
@@ -90,6 +92,7 @@ The expiry report uses `ReportTemplateFilter`, `ReportTemplateExcludeFilter` and
 4. **Certificate source** - Choose one of:
    - **Renew with the same parameters**: subject and SAN of the current certificate; CA and template reused from the last request made for that CN in the working folders (asked if none). Only the private key password is asked.
    - **Generate a new certificate**: the usual PKI wizard, pre-filled from the current certificate
+   - **Generate a new certificate (blank form)**: the same wizard with only the server name filled in (e.g. to replace a self-signed certificate with wrong information)
    - **Use an existing PFX**: from the working folders or any path (its password is asked)
 5. **Checks** - Expiration and server name vs SAN are verified (warnings only)
 6. **Roles** - Broker mode only: choose RD Gateway, RD Web Access, RD Publishing and/or RD Redirector
@@ -123,6 +126,20 @@ For a standalone ESXi host, through the host SOAP API (`HostCertificateManager`)
 5. **Result** - On 8.0 U3 or later, the certificate presented afterwards is checked. On older hosts, restart the management agents (DCUI: Troubleshooting Options > Restart Management Agents, or `/etc/init.d/hostd restart` over SSH); virtual machines keep running
 
 The trusted CA list of the host is not changed.
+
+## Trellix ePO Console Certificate
+
+The ePO console (HTTPS, port 8443 by default) is served by the Tomcat of ePO. Its certificate is the private key entry of `Server\keystore\server.keystore` (JKS, alias `mykey`), named by the HTTPS connector of `Server\conf\server.xml`. The console page "Server Certificate" asks for a PKCS#1 private key (`-----BEGIN RSA PRIVATE KEY-----`, not encrypted); this menu does not need it:
+
+1. **Server** - Enter the ePO server; a PSSession is opened (administrator rights)
+2. **Current state** - Console URL, keystore, certificate in the keystore and certificate presented by the console, Application Server service, ePO JRE, backups
+3. **Action** - Deploy a new certificate, or restore a backup (when there is one)
+4. **Certificate** - Same choices as for RDS (renewal, new PKI request, existing PFX); an internal Orion certificate is not renewed through the PKI. The key must be RSA (the console connector is declared for RSA)
+5. **Keystore** - On the server, the key entry is replaced by the key and certificate of the PFX (same alias, other entries such as the Orion CA kept) with the keytool of the ePO JRE. The keystore password is read from `server.xml` and never leaves the server. The previous keystore is saved as `server.keystore.<date>.bak`
+6. **Restart** - Now or later. Only the Application Server service (`EPOTOMCATSRV5100` on ePO 5.10) is restarted; the agents (Apache) are not affected. The console is unavailable for a few minutes
+7. **Check** - The certificate presented by the console is checked for up to 10 minutes; when the new one does not come, the previous keystore is put back and the service restarted again
+
+The certificates used by the agents (`Apache2\conf\ssl.crt`) and the internal Orion certificates are not touched.
 
 ## Workflow
 
@@ -158,6 +175,7 @@ Certificate_Management/
 │   ├── PSSomeMSSqlThings/        # SQL Server instances, certificate read and renewal
 │   ├── PSSomeNetworkThings/      # Network utilities
 │   ├── PSSomeRDSThings/          # RDS certificate read / deployment
+│   ├── PSSomeTrellixThings/      # Trellix ePO: console certificate (and API, database, agents)
 │   └── PSSomeVMwareThings/       # ESXi / vCenter APIs, ESXi certificate replacement
 ├── Project_UDF/                  # Project-specific functions
 ├── LICENSE
@@ -178,6 +196,12 @@ The `input/config.json` file allows filtering CA and template lists using regex 
 These filters can also be edited from the **Settings** menu.
 
 ## Release Notes
+
+### 3.3 (2026-12-15)
+- Added **Trellix ePO console** under **Deploy a certificate**: replaces the HTTPS certificate of the ePO console through the Tomcat keystore of the server (keytool of the ePO JRE, keystore password kept on the server), without the PKCS#1 key file of the console page. The previous keystore is saved beside it; after the restart of the Application Server service, the presented certificate is checked and the previous keystore is put back automatically when the new certificate does not come. Backups can be restored from the menu.
+- New ePO console certificate functions in **PSSomeTrellixThings**, now loaded by the script.
+- Fixed PKCS#1 private key export with OpenSSL 3 (`ConvertTo-PEMPrivateKey -Format PKCS1`, used by Export / Convert): the key was written as PKCS#8.
+- Deploy a certificate (all targets): new choice "Generate a new certificate (blank form)", with only the server name filled in, to avoid clearing the fields copied from a self-signed certificate with wrong information.
 
 ### 3.2 (2026-12-15)
 - Added APC Network Management Card deployment using the legacy P15 format, with SSH host-key approval, matching PKI P7B chain support, SCP upload or manual P15 retention, optional interface restart and HTTPS verification.

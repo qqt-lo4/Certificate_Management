@@ -3,7 +3,7 @@
     [string]$WorkingDir
 )
 
-$iModulesCount = 19
+$iModulesCount = 20
 $i = 0
 
 #region Include
@@ -48,6 +48,8 @@ Write-Progress -Activity "Loading script modules" -Status "PSSomePowerDevicesThi
 Import-Module $PSScriptRoot\UDF\PSSomePowerDevicesThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeRDSThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeRDSThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeTrellixThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeTrellixThings -Force -WarningAction SilentlyContinue
 Write-Progress -Activity "Loading script modules" -Status "PSSomeVMwareThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeVMwareThings -Force
 Write-Progress -Activity "Loading script modules" -Status "Project_UDF" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
@@ -56,7 +58,7 @@ Write-Progress -Activity "Loading script modules" -Status "Loading end" -Percent
 #endregion Include
 
 #region script info
-#scriptVersion=3.2
+#scriptVersion=3.3
 #endregion script info
 
 #region Release notes
@@ -281,6 +283,24 @@ Changed:
 - Handled certificates issued immediately during PKI submission without resubmitting the request;
     also retrieves a certificate if a resubmit reports failure after the CA has issued it.
 
+3.3 (2026-12-15):
+- Added "Trellix ePO console" under Deploy a certificate: replaces the HTTPS certificate of the ePO
+  console (port 8443) without the console page "Server Certificate", whose PKCS#1 key file is not
+  needed. On the server (PowerShell remoting), the key and certificate of the PFX replace the key
+  entry of the Tomcat keystore (Server\keystore\server.keystore, same alias, other entries kept)
+  with the keytool of the ePO JRE; the keystore password is read from server.xml and never leaves
+  the server. The previous keystore is saved beside it (server.keystore.<date>.bak). After the
+  restart of the Application Server service (now or later, as chosen; the agents are not affected),
+  the certificate presented by the console is checked, and the previous keystore is put back
+  automatically when the new certificate does not come. A backup can also be restored from the menu.
+  Server side work in PSSomeTrellixThings (Get-EPOConsoleCertificate, Set-EPOConsoleCertificate,
+  Restore-EPOConsoleCertificate, Restart-EPOApplicationServer), now loaded by the script.
+- Fixed PKCS#1 private key export with OpenSSL 3 (Export / Convert, "PEM PKCS1"): the key was
+  written as PKCS#8 ("BEGIN PRIVATE KEY"). The header of the exported key is now checked.
+- Deploy a certificate (all targets): new choice "Generate a new certificate (blank form)" when a
+  current certificate exists. Only the server name is filled in, for instance to replace a
+  self-signed certificate holding wrong information without clearing every field by hand.
+
 #>
 #endregion Release notes
 
@@ -340,6 +360,7 @@ $Menu = New-Menu -Text "What do you want to do?" -Content @(
         New-MenuItem -Text "&RDS server" -Content { Set-RDSCertificate_CLI | Out-Null }
         New-MenuItem -Text "&SQL Server" -Content { Set-MSSqlCertificate_CLI }
         New-MenuItem -Text "ESX&i host (standalone)" -Content { Set-ESXiCertificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }
+        New-MenuItem -Text "&Trellix ePO console" -Content { Set-EPOCertificate_CLI -OpenSSLPath $OpenSSLPath }
         New-MenuItem -Text "&NetScaler ADC certificate checks" -Content { Show-NetScalerCertificateCheck_CLI }
     ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
     New-MenuItem -Text "&View a certificate" -Content { Show-Certificate_CLI -OpenSSLPath $OpenSSLPath }
