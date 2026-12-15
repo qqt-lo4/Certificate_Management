@@ -17,12 +17,13 @@ function New-ApcP15File {
     .PARAMETER Force
         Overwrite an existing destination file.
     .PARAMETER WithoutApcHeader
-        Write the raw PKCS#15 content without the APC header. Device compatibility is unverified.
+        Write raw PKCS#15 content without the APC header for an explicitly selected diagnostic attempt.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     Param(
         [Parameter(Mandatory)]
         [System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
+        [System.Security.Cryptography.X509Certificates.X509Certificate2[]]$AdditionalCertificates = @(),
         [string]$PrivateKeyPath,
         [object]$KeyPassphrase,
         [Parameter(Mandatory)]
@@ -153,7 +154,16 @@ function New-ApcP15File {
         if ($oRsaPublicDer.Tag -ne 0x30 -or $aRsaPublicFields.Count -ne 2) { throw 'Invalid RSA public key in certificate.' }
 
         $oSha1 = [System.Security.Cryptography.SHA1]::Create()
-        try { $aKeyId = $oSha1.ComputeHash([byte[]]$oSpki.Encoded) } finally { $oSha1.Dispose() }
+        try { $aObjectId = $oSha1.ComputeHash([byte[]]$oSpki.Encoded) } finally { $oSha1.Dispose() }
+        $aKeyId = [byte[]]$aObjectId.Clone()
+        $oSubjectKeyIdentifier = @($Certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.14' } | Select-Object -First 1)
+        if ($oSubjectKeyIdentifier.Count -gt 0) {
+            $oSubjectKeyIdentifierDer = Read-DerElement -Data ([byte[]]$oSubjectKeyIdentifier[0].RawData) -Offset 0
+            if ($oSubjectKeyIdentifierDer.Tag -ne 0x04 -or $oSubjectKeyIdentifierDer.End -ne $oSubjectKeyIdentifier[0].RawData.Length) {
+                throw 'Invalid Subject Key Identifier extension.'
+            }
+            $aKeyId = [byte[]]$oSubjectKeyIdentifier[0].RawData[$oSubjectKeyIdentifierDer.ContentStart..($oSubjectKeyIdentifierDer.End - 1)]
+        }
         $aPrivateKeyDer = & $aSequence -Values @(
             (& $aImplicit -Tag 0x83 -Value (& $aMakePositiveInteger -Bytes $oParameters.P)),
             (& $aImplicit -Tag 0x84 -Value (& $aMakePositiveInteger -Bytes $oParameters.Q)),
@@ -266,7 +276,7 @@ function New-ApcP15File {
         $sLabel = New-DerElement -Tag 0x0c -Content ([Text.Encoding]::UTF8.GetBytes('Private key'))
         $aCommonObjectAttributes = & $aSequence -Values @($sLabel)
         $aCommonKeyAttributes = & $aSequence -Values @(
-            (New-DerElement -Tag 0x04 -Content $aKeyId),
+            (New-DerElement -Tag 0x04 -Content $aObjectId),
             (& $aMakeBitString '1110001'),
             (& $aMakeBitString '1011'),
             (& $aMakeTime $Certificate.NotBefore),
@@ -275,7 +285,6 @@ function New-ApcP15File {
         $aProtectedKey = New-DerElement -Tag 0xa1 -Content (& $aSequence -Values @(
             (New-DerElement -Tag 0xa4 -Content $aAuthEnvelope)
         ))
-        $aPrivateKeyObject = New-DerElement -Tag 0x30 -Content ([byte[]]($aCommonObjectAttributes + $aCommonKeyAttributes + $aProtectedKey))
 
         $aKeyIdTypes = [System.Collections.Generic.List[byte[]]]::new()
         $aIdTwo = & $aSequence -Values @((& $aMakeInteger 2), (New-DerElement -Tag 0x04 -Content $aKeyId))
@@ -312,18 +321,127 @@ function New-ApcP15File {
         $oKeyIdBytes = [System.Collections.Generic.List[byte]]::new()
         foreach ($aKeyIdType in $aKeyIdTypes) { $oKeyIdBytes.AddRange($aKeyIdType) }
         $aKeyIdList = New-DerElement -Tag 0xa2 -Content $oKeyIdBytes.ToArray()
-        $aCertIdentifiers = & $aSequence -Values @(
-            (New-DerElement -Tag 0x04 -Content $aKeyId),
-            $aKeyIdList,
-            (& $aMakeTime $Certificate.NotBefore),
-            (& $aImplicit -Tag 0x84 -Value (& $aMakeTime $Certificate.NotAfter))
-        )
+        $oBasicConstraints = @($Certificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' } | Select-Object -First 1)
+        $bCertificateAuthority = $false
+        if ($oBasicConstraints.Count -gt 0) {
+            $bCertificateAuthority = [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new(
+                $oBasicConstraints[0], $oBasicConstraints[0].Critical).CertificateAuthority
+        }
+        $aCertificateAttributes = [System.Collections.Generic.List[byte[]]]::new()
+        $aCertificateAttributes.Add((New-DerElement -Tag 0x04 -Content $aObjectId))
+        if ($bCertificateAuthority) { $aCertificateAttributes.Add([byte[]]@(0x01, 0x01, 0xff)) }
+        $aCertificateAttributes.Add($aKeyIdList)
+        $aCertificateAttributes.Add((New-DerElement -Tag 0x83 -Content ([byte[]]@(0xff))))
+        $aCertificateAttributes.Add((& $aMakeTime $Certificate.NotBefore))
+        $aCertificateAttributes.Add((& $aImplicit -Tag 0x84 -Value (& $aMakeTime $Certificate.NotAfter)))
+        $aCertIdentifiers = & $aSequence -Values $aCertificateAttributes.ToArray()
         $aCertificateValue = New-DerElement -Tag 0xa1 -Content (& $aSequence -Values @(
             (New-DerElement -Tag 0xa0 -Content ([byte[]]$Certificate.RawData))
         ))
         $aCertificateObject = New-DerElement -Tag 0x30 -Content ([byte[]]($aCommonObjectAttributes + $aCertIdentifiers + $aCertificateValue))
+
+        $aBuildChainCertificateObject = {
+            Param([System.Security.Cryptography.X509Certificates.X509Certificate2]$ChainCertificate)
+            $aChainRaw = [byte[]]$ChainCertificate.RawData
+            $oChainOuter = Read-DerElement -Data $aChainRaw -Offset 0
+            $aChainOuterFields = @(Get-DerChildren -Data $aChainRaw -Parent $oChainOuter)
+            $aChainTbs = @(Get-DerChildren -Data $aChainRaw -Parent $aChainOuterFields[0])
+            $iChainTbsStart = if ($aChainTbs[0].Tag -eq 0xa0) { 1 } else { 0 }
+            $oChainSerial = $aChainTbs[$iChainTbsStart]
+            $oChainIssuer = $aChainTbs[$iChainTbsStart + 2]
+            $oChainSubject = $aChainTbs[$iChainTbsStart + 4]
+            $oChainSpki = $aChainTbs[$iChainTbsStart + 5]
+            if ($oChainOuter.Tag -ne 0x30 -or $oChainSerial.Tag -ne 0x02 -or $oChainSpki.Tag -ne 0x30) {
+                throw "Invalid certificate DER in chain: $($ChainCertificate.Subject)."
+            }
+            $oChainSha1 = [System.Security.Cryptography.SHA1]::Create()
+            $oChainRsa = $null
+            try {
+                $aChainObjectId = $oChainSha1.ComputeHash([byte[]]$oChainSpki.Encoded)
+                $aChainKeyId = [byte[]]$aChainObjectId.Clone()
+                $oChainSki = @($ChainCertificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.14' } | Select-Object -First 1)
+                if ($oChainSki.Count -gt 0) {
+                    $oChainSkiDer = Read-DerElement -Data ([byte[]]$oChainSki[0].RawData) -Offset 0
+                    if ($oChainSkiDer.Tag -ne 0x04 -or $oChainSkiDer.End -ne $oChainSki[0].RawData.Length) {
+                        throw "Invalid Subject Key Identifier in chain certificate: $($ChainCertificate.Subject)."
+                    }
+                    $aChainKeyId = [byte[]]$oChainSki[0].RawData[$oChainSkiDer.ContentStart..($oChainSkiDer.End - 1)]
+                }
+
+                $aChainKeyIds = [System.Collections.Generic.List[byte[]]]::new()
+                $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 2), (New-DerElement -Tag 0x04 -Content $aChainKeyId))))
+                $aChainIssuerSerial = & $aSequence -Values @([byte[]]$oChainIssuer.Encoded, [byte[]]$oChainSerial.Encoded)
+                $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 3), (New-DerElement -Tag 0x04 -Content ($oChainSha1.ComputeHash($aChainIssuerSerial))))))
+                $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 6), (New-DerElement -Tag 0x04 -Content ($oChainSha1.ComputeHash([byte[]]$oChainIssuer.Encoded))))))
+                $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 7), (New-DerElement -Tag 0x04 -Content ($oChainSha1.ComputeHash([byte[]]$oChainSubject.Encoded))))))
+
+                $oChainRsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($ChainCertificate)
+                if ($oChainRsa) {
+                    $aChainPublicParameters = $oChainRsa.ExportParameters($false)
+                    $aChainModulus = [byte[]]$aChainPublicParameters.Modulus
+                    $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 8), (New-DerElement -Tag 0x04 -Content ([byte[]]$aChainModulus[($aChainModulus.Length - 8)..($aChainModulus.Length - 1)])))))
+                    $aChainMpi = {
+                        Param([byte[]]$Value)
+                        $iFirst = 0
+                        while ($iFirst -lt ($Value.Length - 1) -and $Value[$iFirst] -eq 0) { $iFirst++ }
+                        $aMagnitude = [byte[]]$Value[$iFirst..($Value.Length - 1)]
+                        $iBits = ($aMagnitude.Length - 1) * 8
+                        $iTop = [int]$aMagnitude[0]
+                        while ($iTop -gt 0) { $iBits++; $iTop = $iTop -shr 1 }
+                        $aBitLength = [BitConverter]::GetBytes([uint16]$iBits)
+                        [Array]::Reverse($aBitLength)
+                        return ,([byte[]]($aBitLength + $aMagnitude))
+                    }
+                    $iChainUnixTime = [int][DateTimeOffset]::new($ChainCertificate.NotBefore.ToUniversalTime()).ToUnixTimeSeconds()
+                    $aChainTimeBytes = [BitConverter]::GetBytes([uint32]$iChainUnixTime)
+                    [Array]::Reverse($aChainTimeBytes)
+                    $aChainPgpPacket = [byte[]]@([byte]4) + $aChainTimeBytes + [byte[]]@([byte]1) + (& $aChainMpi $aChainPublicParameters.Modulus) + (& $aChainMpi $aChainPublicParameters.Exponent)
+                    $aChainPgpInput = [byte[]]@([byte]0x99, [byte](($aChainPgpPacket.Length -shr 8) -band 0xff), [byte]($aChainPgpPacket.Length -band 0xff)) + $aChainPgpPacket
+                    $aChainPgpFingerprint = $oChainSha1.ComputeHash($aChainPgpInput)
+                    $aChainKeyIds.Add((& $aSequence -Values @((& $aMakeInteger 9), (New-DerElement -Tag 0x04 -Content ([byte[]]$aChainPgpFingerprint[12..19])))))
+                }
+
+                $aChainIdentifierContent = [System.Collections.Generic.List[byte]]::new()
+                foreach ($aIdentifier in $aChainKeyIds) { $aChainIdentifierContent.AddRange([byte[]]$aIdentifier) }
+                $aChainIdentifiers = New-DerElement -Tag 0xa2 -Content $aChainIdentifierContent.ToArray()
+                $aChainAttributes = [System.Collections.Generic.List[byte[]]]::new()
+                $aChainAttributes.Add((New-DerElement -Tag 0x04 -Content $aChainObjectId))
+                $oChainBasicConstraints = @($ChainCertificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' } | Select-Object -First 1)
+                if ($oChainBasicConstraints.Count -gt 0) {
+                    $bChainIsCa = [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new(
+                        $oChainBasicConstraints[0], $oChainBasicConstraints[0].Critical).CertificateAuthority
+                    if ($bChainIsCa) { $aChainAttributes.Add([byte[]]@(0x01, 0x01, 0xff)) }
+                }
+                $aChainAttributes.Add($aChainIdentifiers)
+                $aChainAttributes.Add((& $aMakeTime $ChainCertificate.NotBefore))
+                $aChainAttributes.Add((& $aImplicit -Tag 0x84 -Value (& $aMakeTime $ChainCertificate.NotAfter)))
+                $aChainClassAttributes = & $aSequence -Values $aChainAttributes.ToArray()
+                $aChainValue = New-DerElement -Tag 0xa1 -Content (& $aSequence -Values @(
+                    (New-DerElement -Tag 0xa0 -Content $aChainRaw)
+                ))
+                return ,(New-DerElement -Tag 0x30 -Content ([byte[]]((New-DerElement -Tag 0x30 -Content ([byte[]]@())) + $aChainClassAttributes + $aChainValue)))
+            } finally {
+                if ($oChainRsa) { $oChainRsa.Dispose() }
+                $oChainSha1.Dispose()
+            }
+        }
+
+        $aCertificateObjects = [System.Collections.Generic.List[byte[]]]::new()
+        $aCertificateObjects.Add($aCertificateObject)
+        $hCertificateThumbprints = @{ $Certificate.Thumbprint = $true }
+        foreach ($oChainCertificate in $AdditionalCertificates) {
+            if ($null -eq $oChainCertificate) { throw 'AdditionalCertificates cannot contain null values.' }
+            if ($hCertificateThumbprints.ContainsKey($oChainCertificate.Thumbprint)) { continue }
+            $hCertificateThumbprints[$oChainCertificate.Thumbprint] = $true
+            $aCertificateObjects.Add((& $aBuildChainCertificateObject $oChainCertificate))
+        }
+        $aCertificateObjectContent = [System.Collections.Generic.List[byte]]::new()
+        foreach ($aObject in $aCertificateObjects) { $aCertificateObjectContent.AddRange([byte[]]$aObject) }
+        $aPrivateKeyIdentifierList = New-DerElement -Tag 0xa0 -Content $oKeyIdBytes.ToArray()
+        $aPrivateKeySubclassAttributes = New-DerElement -Tag 0xa0 -Content (& $aSequence -Values @($aPrivateKeyIdentifierList))
+        $aPrivateKeyObject = New-DerElement -Tag 0x30 -Content ([byte[]]($aCommonObjectAttributes + $aCommonKeyAttributes + $aPrivateKeySubclassAttributes + $aProtectedKey))
         $aKeyGroup = New-DerElement -Tag 0xa0 -Content (New-DerElement -Tag 0xa0 -Content $aPrivateKeyObject)
-        $aCertificateGroup = New-DerElement -Tag 0xa4 -Content (New-DerElement -Tag 0xa0 -Content $aCertificateObject)
+        $aCertificateGroup = New-DerElement -Tag 0xa4 -Content (New-DerElement -Tag 0xa0 -Content $aCertificateObjectContent.ToArray())
         $aObjectGroups = New-DerElement -Tag 0x30 -Content ([byte[]]($aKeyGroup + $aCertificateGroup))
         $aPkcs15Content = New-DerElement -Tag 0x30 -Content ([byte[]]((& $aMakeInteger 0) + $aObjectGroups))
         $aPkcs15 = New-Pkcs15ContentInfo -Content $aPkcs15Content
@@ -331,7 +449,7 @@ function New-ApcP15File {
         $aHeader = New-Object byte[] 228
         $aHeader[0] = 1
         $aHeader[4] = 1
-        [Array]::Copy([Text.Encoding]::ASCII.GetBytes('NMCSecurityWizardCLI100'), 0, $aHeader, 8, 23)
+        [Array]::Copy([Text.Encoding]::ASCII.GetBytes('NMCSecurityWizardCLI101'), 0, $aHeader, 8, 23)
         $aHeader[208] = 1
         $aHeader[212] = 1
         [Array]::Copy([BitConverter]::GetBytes([uint32]$aPkcs15.Length), 0, $aHeader, 216, 4)

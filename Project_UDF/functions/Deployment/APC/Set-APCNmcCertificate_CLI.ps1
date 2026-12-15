@@ -90,12 +90,14 @@ function Set-APCNmcCertificate_CLI {
     $oSession = $null
     $oShell = $null
     $oDeployment = $null
+    $aPkiChain = @()
     $oCurrentCertificate = $null
     $sTempDir = Join-Path ([IO.Path]::GetTempPath()) ('apc-deployment-' + [guid]::NewGuid().ToString('N'))
     $sP15Path = Join-Path $sTempDir 'defaultcert.p15'
     $sBackupPath = Join-Path $sTempDir 'previous-defaultcert.p15'
     $bBackupAvailable = $false
     $bKeepBackup = $false
+    $bKeepP15File = $false
     $bUploadSucceeded = $false
     $bCertificateVerified = $false
     try {
@@ -127,6 +129,18 @@ function Set-APCNmcCertificate_CLI {
         if (-not $oDeployment) { return }
         Write-DeploymentCertificateCheck -Certificate $oDeployment.Certificate -ServerName $sHost -CheckServerAuthentication `
             -ChainHint 'The APC web UI presents this certificate to HTTPS clients.'
+        $sP7BPath = [IO.Path]::ChangeExtension($oDeployment.PfxPath, '.p7b')
+        $aAdditionalCertificates = @()
+        if (Test-Path -LiteralPath $sP7BPath -PathType Leaf) {
+            $aPkiChain = Get-CertificateChain -CertificateFiles $sP7BPath -ErrorAction Stop
+            if ($aPkiChain.Count -eq 0 -or $aPkiChain[0].Thumbprint -ne $oDeployment.Certificate.Thumbprint) {
+                throw "The PKI P7B '$sP7BPath' does not contain the selected leaf certificate."
+            }
+            $aAdditionalCertificates = @($aPkiChain | Where-Object Thumbprint -ne $oDeployment.Certificate.Thumbprint)
+            Write-Host "Using $($aAdditionalCertificates.Count) issuing/root certificate(s) from $sP7BPath." -ForegroundColor Cyan
+        } else {
+            Write-Host "No matching P7B found beside the selected PFX. This P15 will contain only the leaf certificate." -ForegroundColor Yellow
+        }
 
         try {
             $oSession = New-APCNmcSshSession -ComputerName $sHost -Credential $oCredential -HostKeyApproval $oHostKeyApproval
@@ -148,20 +162,41 @@ function Set-APCNmcCertificate_CLI {
         }
 
         $sIncludeHeader = Invoke-YesNoCLIDialog -YN -Vertical -Recommended Yes `
-            -Message 'Include the APC header? Without it, device compatibility is unverified and the NMC may reject the certificate.' `
-            -YesButtonText '&Include header' -NoButtonText '&Without header (experimental)'
+            -Message 'Include the APC P15 header? The documented format uses it; omitting it is an unverified diagnostic option.' `
+            -YesButtonText '&Include header (recommended)' -NoButtonText '&Omit header (diagnostic)'
         if ($sIncludeHeader -ne 'Yes' -and $sIncludeHeader -ne 'No') { return }
         $bWithoutHeader = $sIncludeHeader -eq 'No'
+        $sUploadMode = Invoke-YesNoCLIDialog -YN -Vertical -Recommended No `
+            -Message 'Test the SCP upload now, or keep the generated P15 beside the PFX for a manual web upload?' `
+            -YesButtonText '&Test SCP upload' -NoButtonText '&Keep for manual upload'
+        if ($sUploadMode -ne 'Yes' -and $sUploadMode -ne 'No') { return }
+        $bPushP15 = $sUploadMode -eq 'Yes'
+        if (-not $bPushP15) {
+            $sThumbprintPrefix = if ($oDeployment.Certificate.Thumbprint -and $oDeployment.Certificate.Thumbprint.Length -ge 8) {
+                $oDeployment.Certificate.Thumbprint.Substring(0, 8)
+            } else { 'unknown' }
+            $sManualFileName = 'APC-defaultcert-{0}-{1}.p15' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'), $sThumbprintPrefix
+            $sP15Path = Join-Path (Split-Path -Parent $oDeployment.PfxPath) $sManualFileName
+        }
         $null = New-ApcP15File -Certificate $oDeployment.Certificate `
+            -AdditionalCertificates $aAdditionalCertificates `
             -PrivateKeyPath $oDeployment.PrivateKeyPath -KeyPassphrase $oDeployment.PrivateKeyPassword `
             -Path $sP15Path -WithoutApcHeader:$bWithoutHeader -ErrorAction Stop
+        if (-not $bPushP15) {
+            $bKeepP15File = $true
+            $sP15Hash = (Get-FileHash -LiteralPath $sP15Path -Algorithm SHA256 -ErrorAction Stop).Hash
+            Write-Host 'Warning: the retained P15 contains private-key material. Protect it as you would the PFX and private key.' -ForegroundColor Yellow
+            Write-Host "P15 retained for manual upload: $sP15Path" -ForegroundColor Green
+            Write-Host "P15 SHA-256: $sP15Hash" -ForegroundColor Cyan
+            return
+        }
         $hConfirmation = [ordered]@{
             Host = $sHost
             NMC = $oNmc.CardModel
             AOS = $oNmc.AosVersion
             Subject = $oDeployment.Certificate.Subject
             Thumbprint = $oDeployment.Certificate.Thumbprint
-            Format = if ($bWithoutHeader) { 'Raw PKCS#15 (experimental, no APC header)' } else { 'APC P15 with header' }
+            Format = if ($bWithoutHeader) { 'Raw PKCS#15 without APC header (diagnostic)' } else { 'APC P15 with header' }
             Destination = '/ssl/defaultcert.p15 (0600)'
             Backup = if ($bBackupAvailable) { 'Available for this session' } else { 'None' }
         }
@@ -251,8 +286,11 @@ function Set-APCNmcCertificate_CLI {
         if ($oShell) { Close-Shell -Shell $oShell }
         if ($oSession) { Remove-SshSession -Session $oSession }
         if ($oDeployment -and $oDeployment.Certificate) { $oDeployment.Certificate.Dispose() }
+        foreach ($oChainCertificate in $aPkiChain) { $oChainCertificate.Dispose() }
         if ($oCurrentCertificate) { $oCurrentCertificate.Dispose() }
-        if (Test-Path -LiteralPath $sP15Path) { Remove-Item -LiteralPath $sP15Path -Force -ErrorAction SilentlyContinue }
+        if (-not $bKeepP15File -and (Test-Path -LiteralPath $sP15Path)) {
+            Remove-Item -LiteralPath $sP15Path -Force -ErrorAction SilentlyContinue
+        }
         if (-not $bKeepBackup -and (Test-Path -LiteralPath $sTempDir)) {
             Remove-Item -LiteralPath $sTempDir -Recurse -Force -ErrorAction SilentlyContinue
         }

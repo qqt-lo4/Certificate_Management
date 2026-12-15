@@ -79,19 +79,48 @@ function New-TestDerInteger {
 }
 
 $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+$rootRsa = [System.Security.Cryptography.RSA]::Create(2048)
+$rootRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+    'CN=APC P15 Test Root', $rootRsa,
+    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+)
+$rootRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $true, 1, $true))
+$rootRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+    [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign -bor [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::CrlSign, $true))
+$rootRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($rootRequest.PublicKey, $false))
+$rootCertificate = $rootRequest.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-2), [DateTimeOffset]::Now.AddDays(90))
+$intermediateRsa = [System.Security.Cryptography.RSA]::Create(2048)
+$intermediateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+    'CN=APC P15 Test Issuer', $intermediateRsa,
+    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+)
+$intermediateRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $true, 0, $true))
+$intermediateRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+    [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign -bor [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::CrlSign, $true))
+$intermediateRequest.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($intermediateRequest.PublicKey, $false))
+$intermediatePublicCertificate = $intermediateRequest.Create($rootCertificate, [DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(60), [byte[]]@(1, 2, 3, 4))
+$intermediateCertificate = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::CopyWithPrivateKey($intermediatePublicCertificate, $intermediateRsa)
+$intermediatePublicCertificate.Dispose()
 $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
     'CN=APC P15 Generator Test', $rsa,
     [System.Security.Cryptography.HashAlgorithmName]::SHA256,
     [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
 )
-$certificate = $request.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(30))
+$request.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($request.PublicKey, $false))
+$leafPublicCertificate = $request.Create($intermediateCertificate, [DateTimeOffset]::Now.AddHours(-12), [DateTimeOffset]::Now.AddDays(30), [byte[]]@(5, 6, 7, 8))
+$certificate = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::CopyWithPrivateKey($leafPublicCertificate, $rsa)
+$leafPublicCertificate.Dispose()
 $path = Join-Path ([IO.Path]::GetTempPath()) ('apc-p15-generation-' + [guid]::NewGuid().ToString('N') + '.p15')
 try {
-    $null = New-ApcP15File -Certificate $certificate -Path $path
+    $null = New-ApcP15File -Certificate $certificate -AdditionalCertificates @($intermediateCertificate, $rootCertificate) -Path $path
     $aFile = [IO.File]::ReadAllBytes($path)
     if ($aFile.Length -le 228 -or [BitConverter]::ToUInt32($aFile, 0) -ne 1 -or [BitConverter]::ToUInt32($aFile, 4) -ne 1) {
         throw 'Generated APC P15 header is invalid.'
     }
+    $sHeaderToolVersion = [Text.Encoding]::ASCII.GetString($aFile, 8, 23)
+    if ($sHeaderToolVersion -ne 'NMCSecurityWizardCLI101') { throw "Unexpected APC P15 header tool version: $sHeaderToolVersion." }
     if ([BitConverter]::ToUInt32($aFile, 216) -ne ($aFile.Length - 228)) { throw 'Generated APC P15 payload length is incorrect.' }
     $aPayload = [byte[]]$aFile[228..($aFile.Length - 1)]
     $iPayloadCrc = [int](Get-TestCrc16Xmodem $aPayload)
@@ -104,10 +133,35 @@ try {
 
     $aFound = @(Get-CertificateFromPkcs15 -Data $aPayload)
     try {
-        if ($aFound.Count -ne 1 -or $aFound[0].Thumbprint -ne $certificate.Thumbprint -or $aFound[0].HasPrivateKey) {
+        if ($aFound.Count -ne 3 -or $aFound[0].Thumbprint -ne $certificate.Thumbprint -or
+            $aFound[1].Thumbprint -ne $intermediateCertificate.Thumbprint -or $aFound[2].Thumbprint -ne $rootCertificate.Thumbprint -or
+            $aFound[0].HasPrivateKey -or $aFound[1].HasPrivateKey -or $aFound[2].HasPrivateKey) {
             throw 'Generated P15 certificate object is invalid.'
         }
     } finally { foreach ($oFound in $aFound) { $oFound.Dispose() } }
+
+    $oCertTestContentInfo = Read-DerElement -Data $aPayload -Offset 0
+    $aCertTestContentInfoFields = @(Get-DerChildren -Data $aPayload -Parent $oCertTestContentInfo)
+    $aCertTestExplicit = @(Get-DerChildren -Data $aPayload -Parent $aCertTestContentInfoFields[1])
+    $aCertTestP15Content = @(Get-DerChildren -Data $aPayload -Parent $aCertTestExplicit[0])
+    $aCertTestGroups = @(Get-DerChildren -Data $aPayload -Parent $aCertTestP15Content[1])
+    $aCertificateGroup = @($aCertTestGroups | Where-Object Tag -eq 0xa4)[0]
+    $aCertificateContainer = @(Get-DerChildren -Data $aPayload -Parent $aCertificateGroup)
+    $aCertificateObjects = @(Get-DerChildren -Data $aPayload -Parent $aCertificateContainer[0])
+    if ($aCertificateObjects.Count -ne 3) { throw 'The P15 certificate container does not hold the complete chain.' }
+    $aLeafFields = @(Get-DerChildren -Data $aPayload -Parent $aCertificateObjects[0])
+    $aLeafAttributes = @(Get-DerChildren -Data $aPayload -Parent $aLeafFields[1])
+    $oImplicitTrust = @($aLeafAttributes | Where-Object Tag -eq 0x83)
+    if ($oImplicitTrust.Count -ne 1 -or $aPayload[$oImplicitTrust[0].ContentStart] -ne 0xff) {
+        throw 'The leaf certificate is missing cryptlib implicitTrust TRUE.'
+    }
+    foreach ($iChainIndex in @(1, 2)) {
+        $aChainFields = @(Get-DerChildren -Data $aPayload -Parent $aCertificateObjects[$iChainIndex])
+        $aChainAttributes = @(Get-DerChildren -Data $aPayload -Parent $aChainFields[1])
+        if (@($aChainAttributes | Where-Object { $_.Tag -eq 0x01 -and $aPayload[$_.ContentStart] -eq 0xff }).Count -ne 1) {
+            throw "Chain certificate $iChainIndex is not marked as a CA."
+        }
+    }
 
     $oContentInfo = Read-DerElement -Data $aPayload -Offset 0
     $aContentInfo = @(Get-DerChildren -Data $aPayload -Parent $oContentInfo)
@@ -117,9 +171,18 @@ try {
     $aPrivateKeyGroup = @(Get-DerChildren -Data $aPayload -Parent $aObjectGroups[0])
     $aPrivateKeyObject = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyGroup[0])
     $aPrivateKeyFields = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyObject[0])
+    if ($aPrivateKeyFields[2].Tag -ne 0xa0) { throw 'Private-key PKCS#15 subclass identifiers are missing.' }
+    $aPrivateKeySubclass = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyFields[2])
+    $aPrivateKeyIdentifiers = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeySubclass[0])
+    if ($aPrivateKeySubclass.Count -ne 1 -or $aPrivateKeySubclass[0].Tag -ne 0x30 -or
+        $aPrivateKeyIdentifiers.Count -ne 1 -or $aPrivateKeyIdentifiers[0].Tag -ne 0xa0) {
+        throw 'Private-key key-ID attributes do not match cryptlib PKCS#15 structure.'
+    }
+    $aKeyIdEntries = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyIdentifiers[0])
+    if ($aKeyIdEntries.Count -lt 1 -or $aKeyIdEntries[0].Tag -ne 0x30) { throw 'Private-key Subject Key Identifier entry is missing.' }
     $aKeyAttributes = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyFields[1])
     if ($aKeyAttributes[-1].Tag -ne 0x80) { throw 'Private-key end date must use implicit tag 0.' }
-    $aProtectedKey = @(Get-DerChildren -Data $aPayload -Parent $aPrivateKeyFields[2])
+    $aProtectedKey = @(Get-DerChildren -Data $aPayload -Parent ($aPrivateKeyFields | Where-Object Tag -eq 0xa1 | Select-Object -First 1))
     $aProtectedValue = @(Get-DerChildren -Data $aPayload -Parent $aProtectedKey[0])
     $aEnvelope = @(Get-DerChildren -Data $aPayload -Parent $aProtectedValue[0])
     if ($aEnvelope.Count -ne 4 -or $aEnvelope[0].Tag -ne 0x02) { throw 'Invalid implicitly tagged authenticated envelope.' }
@@ -232,5 +295,9 @@ try {
 } finally {
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     $certificate.Dispose()
+    $intermediateCertificate.Dispose()
+    $rootCertificate.Dispose()
+    $intermediateRsa.Dispose()
+    $rootRsa.Dispose()
     $rsa.Dispose()
 }

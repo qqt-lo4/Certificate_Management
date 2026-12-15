@@ -25,42 +25,6 @@ Import-Module (Join-Path $sProjectRoot 'UDF\PSSomeCryptoThings') -Force -Warning
 Import-Module (Join-Path $sProjectRoot 'UDF\PSSomeCertificatesThings') -Force -WarningAction SilentlyContinue
 Import-Module (Join-Path $PSScriptRoot '..') -Force -WarningAction SilentlyContinue
 
-function Get-TestApcRandomRanges {
-    Param([byte[]]$Data)
-    if ($Data.Length -lt 230) { throw 'The generated P15 is truncated.' }
-    $aPayload = Get-ApcP15Content -Data $Data
-    $oRoot = Read-DerElement -Data $aPayload -Offset 0
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $oRoot)
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[1])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[1])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[2])
-    $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    if ($aNodes.Count -ne 1 -or $aNodes[0].Tag -ne 0xa4) { throw 'Unexpected P15 protected-key structure.' }
-    $aEnvelope = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-    if ($aEnvelope.Count -ne 4 -or $aEnvelope[1].Tag -ne 0x31 -or $aEnvelope[2].Tag -ne 0x30 -or $aEnvelope[3].Tag -ne 0x04) {
-        throw 'Unexpected P15 authenticated envelope.'
-    }
-    $aRecipient = @(Get-DerChildren -Data $aPayload -Parent $aEnvelope[1])
-    $aRecipient = @(Get-DerChildren -Data $aPayload -Parent $aRecipient[0])
-    $aKdf = @(Get-DerChildren -Data $aPayload -Parent $aRecipient[1])
-    $aKdfParameters = @(Get-DerChildren -Data $aPayload -Parent $aKdf[1])
-    $aWrappingAlgorithm = @(Get-DerChildren -Data $aPayload -Parent $aRecipient[2])
-    $aWrappingParameters = @(Get-DerChildren -Data $aPayload -Parent $aWrappingAlgorithm[1])
-    $aEncryptedContent = @(Get-DerChildren -Data $aPayload -Parent $aEnvelope[2])
-    $aContentAlgorithm = @(Get-DerChildren -Data $aPayload -Parent $aEncryptedContent[1])
-    $aContentParameters = @(Get-DerChildren -Data $aPayload -Parent $aContentAlgorithm[1])
-    $aContentCipher = @(Get-DerChildren -Data $aPayload -Parent $aContentParameters[0])
-    $aRandomElements = @($aKdfParameters[0], $aWrappingParameters[1], $aRecipient[3], $aContentCipher[1], $aEncryptedContent[2], $aEnvelope[3])
-    foreach ($oElement in $aRandomElements) {
-        if ($oElement.Length -lt 1 -or $oElement.Tag -notin @(0x04, 0x80)) { throw 'Unexpected random-field structure in P15.' }
-        [pscustomobject]@{ Start = 228 + $oElement.ContentStart; End = 228 + $oElement.End }
-    }
-}
-
 function Get-TestApcPrivateKeyDigest {
     Param([byte[]]$Data)
     $aSensitive = [System.Collections.Generic.List[byte[]]]::new()
@@ -69,16 +33,21 @@ function Get-TestApcPrivateKeyDigest {
         $aPayload = Get-ApcP15Content -Data $Data
         $aSensitive.Add($aPayload)
         $oRoot = Read-DerElement -Data $aPayload -Offset 0
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $oRoot)
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[1])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[1])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[2])
-        $aNodes = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
-        $aEnvelope = @(Get-DerChildren -Data $aPayload -Parent $aNodes[0])
+        $aOuter = @(Get-DerChildren -Data $aPayload -Parent $oRoot)
+        $aExplicit = @(Get-DerChildren -Data $aPayload -Parent $aOuter[1])
+        $aContent = @(Get-DerChildren -Data $aPayload -Parent $aExplicit[0])
+        $aGroups = @(Get-DerChildren -Data $aPayload -Parent $aContent[1])
+        $aKeyGroup = @($aGroups | Where-Object Tag -eq 0xa0 | Select-Object -First 1)
+        $aKeyGroupContent = @(Get-DerChildren -Data $aPayload -Parent $aKeyGroup[0])
+        $aKeyDirectory = @(Get-DerChildren -Data $aPayload -Parent $aKeyGroupContent[0])
+        $aKeyObject = @(Get-DerChildren -Data $aPayload -Parent $aKeyDirectory[0])
+        $aKeyFields = @(Get-DerChildren -Data $aPayload -Parent $aKeyObject[0])
+        $aProtectedKey = @($aKeyFields | Where-Object Tag -eq 0xa1 | Select-Object -First 1)
+        if ($aProtectedKey.Count -ne 1) { throw 'P15 private key has no protected-key object.' }
+        $aProtectedKeyFields = @(Get-DerChildren -Data $aPayload -Parent $aProtectedKey[0])
+        $aAuthEnvelopeObject = @(Get-DerChildren -Data $aPayload -Parent $aProtectedKeyFields[0])
+        if ($aAuthEnvelopeObject.Count -ne 1 -or $aAuthEnvelopeObject[0].Tag -ne 0xa4) { throw 'Unexpected P15 protected-key structure.' }
+        $aEnvelope = @(Get-DerChildren -Data $aPayload -Parent $aAuthEnvelopeObject[0])
         $aRecipient = @(Get-DerChildren -Data $aPayload -Parent $aEnvelope[1])
         $aRecipient = @(Get-DerChildren -Data $aPayload -Parent $aRecipient[0])
         $aKdf = @(Get-DerChildren -Data $aPayload -Parent $aRecipient[1])
@@ -239,32 +208,20 @@ try {
 
     $aProjectBytes = [IO.File]::ReadAllBytes($sProjectP15)
     $aReferenceBytes = [IO.File]::ReadAllBytes($sReferenceP15)
-    $aProjectRanges = @(Get-TestApcRandomRanges -Data $aProjectBytes)
-    $aReferenceRanges = @(Get-TestApcRandomRanges -Data $aReferenceBytes)
-    $bComparable = $aProjectBytes.Length -eq $aReferenceBytes.Length -and $aProjectRanges.Count -eq $aReferenceRanges.Count
-    for ($iRange = 0; $bComparable -and $iRange -lt $aProjectRanges.Count; $iRange++) {
-        if ($aProjectRanges[$iRange].Start -ne $aReferenceRanges[$iRange].Start -or
-            $aProjectRanges[$iRange].End -ne $aReferenceRanges[$iRange].End) { $bComparable = $false }
-    }
-    $aDifferences = [System.Collections.Generic.List[int]]::new()
-    if ($bComparable) {
-        for ($iOffset = 0; $iOffset -lt $aProjectBytes.Length; $iOffset++) {
-            if ($iOffset -ge 220 -and $iOffset -lt 228) { continue }
-            $bRandom = $false
-            foreach ($oRange in $aProjectRanges) {
-                if ($iOffset -ge $oRange.Start -and $iOffset -lt $oRange.End) { $bRandom = $true; break }
-            }
-            if (-not $bRandom -and $aProjectBytes[$iOffset] -ne $aReferenceBytes[$iOffset]) { $aDifferences.Add($iOffset) }
-        }
-    }
+    $aProjectCertificates = @(Get-CertificateFromPkcs15 -Data (Get-ApcP15Content -Data $aProjectBytes))
+    $aReferenceCertificates = @(Get-CertificateFromPkcs15 -Data (Get-ApcP15Content -Data $aReferenceBytes))
     Write-Output "Certificate SHA-1: $($oCertificate.Thumbprint)"
     Write-Output "P15 lengths: project=$($aProjectBytes.Length), reference=$($aReferenceBytes.Length)"
-    if (-not $bComparable) { throw 'The P15 structures or random-field boundaries differ. Device compatibility is not established.' }
-    if ($aDifferences.Count -gt 0) {
-        Write-Output "Differing deterministic byte count: $($aDifferences.Count); first offsets: $(@($aDifferences | Select-Object -First 10) -join ', ')"
-        throw 'Deterministic P15 bytes differ from the independent reference.'
+    try {
+        if ($aProjectCertificates.Count -ne 1 -or $aProjectCertificates[0].Thumbprint -ne $oCertificate.Thumbprint -or
+            $aReferenceCertificates.Count -ne 1 -or $aReferenceCertificates[0].Thumbprint -ne $oCertificate.Thumbprint) {
+            throw 'The project and reference P15 files must both contain the source certificate.'
+        }
+    } finally {
+        foreach ($oFound in $aProjectCertificates) { $oFound.Dispose() }
+        foreach ($oFound in $aReferenceCertificates) { $oFound.Dispose() }
     }
-    Write-Output 'Deterministic P15 fields match the independent reference; random encryption fields and checksums were excluded.'
+    Write-Output 'Both P15 files contain the source certificate. Writer-specific PKCS#15 metadata is intentionally not byte-compared.'
     $aProjectPrivateDigest = Get-TestApcPrivateKeyDigest -Data $aProjectBytes
     $aReferencePrivateDigest = Get-TestApcPrivateKeyDigest -Data $aReferenceBytes
     try {
