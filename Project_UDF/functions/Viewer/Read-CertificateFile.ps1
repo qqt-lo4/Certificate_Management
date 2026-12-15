@@ -12,6 +12,16 @@
     }
     $sPath = (Resolve-Path -LiteralPath $sPath).ProviderPath
 
+    if ([IO.Path]::GetExtension($sPath) -ieq '.p15') {
+        $aData = [IO.File]::ReadAllBytes($sPath)
+        if ($aData.Length -ge 8 -and [BitConverter]::ToUInt32($aData, 0) -eq 1 -and
+            [BitConverter]::ToUInt32($aData, 4) -eq 1) {
+            $aData = Get-ApcP15Content -Data $aData
+        }
+        Get-CertificateFromPkcs15 -Data $aData
+        return
+    }
+
     $oCollection = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
 
     # PEM: read every block (.NET only reads the first one of a bundle). A block can hold a

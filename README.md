@@ -72,7 +72,8 @@ The expiry report uses `ReportTemplateFilter`, `ReportTemplateExcludeFilter` and
 
    For a server, the certificate it presents to its clients is shown (no login needed). RDP uses TLS negotiation, including CredSSP, without sending credentials; standard RDP security without TLS does not present a TLS certificate. Every list offers **Back** and **Exit**
    Network sources also offer TLS diagnostics: TLS 1.0 through 1.3 are tested on separate connections using the detected direct TLS, SQL Server/TDS or RDP transport. Failures can reflect local Schannel policy. The certificate signature is shown, not the TLS handshake signature; cipher-suite names depend on the .NET runtime.
-   - Supported files: PEM (bundles included), DER/CER/CRT, P7B, PFX/P12 (the password is asked when needed)
+   - Supported files: PEM (bundles included), DER/CER/CRT, P7B, PFX/P12 (the password is asked when needed), and P15 containing directly embedded X.509 certificates, including APC P15 files
+   - P15 viewing reads certificates only; encrypted or externally referenced certificate objects and key-only P15 files are not supported. Private keys are not decrypted or imported.
    - When the source holds several certificates, choose the one to view (listed from the leaf to the root)
 2. **Details** - Subject, SAN (one per line, grouped by type), issuer, serial number, validity (days left), SHA1 / SHA256 fingerprints, public key, signature algorithm, key usages, basic constraints, template, SKI / AKI, CDP / AIA / OCSP URLs, private key presence
 3. **Chain check** - The chain is built on this computer (revocation checked online) and each problem is shown

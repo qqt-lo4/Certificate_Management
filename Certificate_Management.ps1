@@ -3,7 +3,7 @@
     [string]$WorkingDir
 )
 
-$iModulesCount = 15
+$iModulesCount = 19
 $i = 0
 
 #region Include
@@ -38,6 +38,14 @@ Write-Progress -Activity "Loading script modules" -Status "PSSomeNetworkThings" 
 Import-Module $PSScriptRoot\UDF\PSSomeNetworkThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeNetScalerThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeNetScalerThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeCryptoThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeCryptoThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeShellThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeShellThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomeSshThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomeSshThings -Force
+Write-Progress -Activity "Loading script modules" -Status "PSSomePowerDevicesThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
+Import-Module $PSScriptRoot\UDF\PSSomePowerDevicesThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeRDSThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
 Import-Module $PSScriptRoot\UDF\PSSomeRDSThings -Force
 Write-Progress -Activity "Loading script modules" -Status "PSSomeVMwareThings" -PercentComplete (($($i++; $i) / $iModulesCount) * 100)
@@ -315,6 +323,7 @@ $Menu = New-Menu -Text "What do you want to do?" -Content @(
     ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
     New-Menu -Text "&Deploy a certificate" -Content @(
         New-MenuItem -Text "&Push a certificate to a remote server" -Content { Push-CertificateToRemoteMachine_CLI }
+        New-MenuItem -Text "&APC Network Management Card" -Content { Set-APCNmcCertificate_CLI -OpenSSLPath $OpenSSLPath }
         New-MenuItem -Text "&RDS server" -Content { Set-RDSCertificate_CLI | Out-Null }
         New-MenuItem -Text "&SQL Server" -Content { Set-MSSqlCertificate_CLI }
         New-MenuItem -Text "ESX&i host (standalone)" -Content { Set-ESXiCertificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }

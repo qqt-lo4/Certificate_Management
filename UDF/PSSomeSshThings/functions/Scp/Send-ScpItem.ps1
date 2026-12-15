@@ -22,6 +22,9 @@
     .PARAMETER PreserveTimestamp
         Keep the modification and access times.
 
+    .PARAMETER FileMode
+        Four-digit octal permissions for uploaded files (0644 by default).
+
     .PARAMETER TimeoutSec
         Maximum wait for each answer of the server.
 
@@ -45,6 +48,8 @@
         [string]$Destination,
         [switch]$Recurse,
         [switch]$PreserveTimestamp,
+        [ValidatePattern('^[0-7]{4}$')]
+        [string]$FileMode = '0644',
         [ValidateRange(1, 86400)]
         [int]$TimeoutSec = 60
     )
@@ -67,9 +72,9 @@
         foreach ($oItem in $aItems) {
             if ($oItem -is [System.IO.DirectoryInfo]) {
                 if (-not $Recurse) { throw "'$($oItem.FullName)' is a folder: use -Recurse." }
-                Send-ScpDirectory $Session $oChannel $oItem ([bool]$PreserveTimestamp) $iTimeout
+                Send-ScpDirectory $Session $oChannel $oItem ([bool]$PreserveTimestamp) $iTimeout $FileMode
             } else {
-                Send-ScpFile $Session $oChannel $oItem ([bool]$PreserveTimestamp) $iTimeout
+                Send-ScpFile $Session $oChannel $oItem ([bool]$PreserveTimestamp) $iTimeout $FileMode
             }
         }
         Send-SshChannelEof $Session $oChannel

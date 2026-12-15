@@ -89,7 +89,11 @@
                         $oProgress = [System.Diagnostics.Stopwatch]::StartNew()
                         while ($lLeft -gt 0) {
                             if ($oChannel.Output.Length -eq 0) {
-                                if (-not (Invoke-SshPump $Session $iTimeout { $oChannel.Output.Length -gt 0 -or $oChannel.Closed })) { throw "Timeout while receiving $sName." }
+                                if (-not (Invoke-SshPump $Session $iTimeout { $oChannel.Output.Length -gt 0 -or $oChannel.Closed -or $oChannel.Eof })) { throw "Timeout while receiving $sName." }
+                                if ($oChannel.Output.Length -eq 0 -and ($oChannel.Closed -or $oChannel.Eof)) {
+                                    $sError = $Session.Encoding.GetString($oChannel.ErrorOutput.ToArray()).Trim()
+                                    throw "SCP transfer of '$sName' ended early: received $($lSize - $lLeft) of $lSize bytes.$(if ($sError) { " Error output: $sError" })"
+                                }
                             }
                             $iTake = [int][Math]::Min($lLeft, [Math]::Max(1, $oChannel.Output.Length))
                             $aChunk = Read-SshChannelBytes $Session $oChannel $iTake $iTimeout

@@ -22,7 +22,7 @@
         Author  : Loïc Ade
         Version : 1.0.0
     #>
-    Param($Session, $Channel, [System.IO.DirectoryInfo]$Directory, [bool]$PreserveTimestamp, [int]$TimeoutMs)
+    Param($Session, $Channel, [System.IO.DirectoryInfo]$Directory, [bool]$PreserveTimestamp, [int]$TimeoutMs, [string]$FileMode = '0644')
     $oEncoding = $Session.Encoding
     if ($PreserveTimestamp) {
         Send-SshChannelData $Session $Channel ($oEncoding.GetBytes("T$(ConvertTo-SshUnixTime $Directory.LastWriteTimeUtc) 0 $(ConvertTo-SshUnixTime $Directory.LastAccessTimeUtc) 0`n"))
@@ -32,7 +32,7 @@
     Read-ScpAcknowledgement $Session $Channel $TimeoutMs
     foreach ($oChild in $Directory.GetFileSystemInfos()) {
         if ($oChild -is [System.IO.DirectoryInfo]) { Send-ScpDirectory $Session $Channel $oChild $PreserveTimestamp $TimeoutMs }
-        else { Send-ScpFile $Session $Channel $oChild $PreserveTimestamp $TimeoutMs }
+        else { Send-ScpFile $Session $Channel $oChild $PreserveTimestamp $TimeoutMs $FileMode }
     }
     Send-SshChannelData $Session $Channel ($oEncoding.GetBytes("E`n"))
     Read-ScpAcknowledgement $Session $Channel $TimeoutMs

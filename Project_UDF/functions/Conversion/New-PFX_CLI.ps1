@@ -117,9 +117,11 @@
         Write-Host $sOutPFXFile
         Write-Host ""
         return [pscustomobject]@{
-            PfxPath  = $sOutPFXFile
-            Password = $ssKeyPassword
-            Folder   = $sCertFolder
+            PfxPath           = $sOutPFXFile
+            Password          = $ssKeyPassword
+            Folder            = $sCertFolder
+            PrivateKeyPath    = $sKeyFile
+            PrivateKeyPassword = $ssKeyPassword
         }
     } else {
         Write-Host "PFX generation failed" -ForegroundColor Red

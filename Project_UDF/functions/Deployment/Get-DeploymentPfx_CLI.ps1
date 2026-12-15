@@ -7,15 +7,20 @@
         [Parameter(Mandatory)]
         [string]$ServerName,
         [System.Security.Cryptography.X509Certificates.X509Certificate2]$CurrentCertificate,
-        [string]$OpenSSLPath
+        [string]$OpenSSLPath,
+        [switch]$ExportablePrivateKey
     )
     $sPfxPath = $null
     $ssPfxPwd = $null
+    $sPrivateKeyPath = $null
+    $ssPrivateKeyPassword = $null
     while (-not $sPfxPath) {
         $sChoice = Read-CertificateSourceChoice -CurrentCertificate $CurrentCertificate
         if (-not $sChoice) { return }
         # (if/elseif rather than switch: "continue" inside a switch would not loop the while)
         if ($sChoice -eq "Existing") {
+            $sPrivateKeyPath = $null
+            $ssPrivateKeyPassword = $null
             $oSel = Select-CLIFileFromFolder -Path (Get-ScriptDir -WorkingDir) -Filter "*.pfx" -Recurse -ColumnName "Folder" -AllowOtherFile -AllowBack `
                 -SelectHeaderMessage "Select the PFX to deploy on $ServerName (or choose another file)" `
                 -OtherFilePromptText "Enter the path to the PFX file to deploy" `
@@ -49,15 +54,22 @@
         }
         $sPfxPath = $oPfx.PfxPath
         $ssPfxPwd = $oPfx.Password
+        $sPrivateKeyPath = $oPfx.PrivateKeyPath
+        $ssPrivateKeyPassword = $oPfx.PrivateKeyPassword
     }
 
     # PFX password, validated by actually opening the PFX (skipped when we just generated it)
     $oNewCert = $null
+    $eKeyStorageFlags = if ($ExportablePrivateKey -and -not $sPrivateKeyPath) {
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
+    } else {
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet
+    }
     if ($ssPfxPwd) {
         $pBSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ssPfxPwd)
         try {
             $oNewCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(
-                $sPfxPath, [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($pBSTR))
+                $sPfxPath, [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($pBSTR), $eKeyStorageFlags)
         } catch {
             $oNewCert = $null
         } finally {
@@ -69,7 +81,7 @@
         $pBSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($ssPfxPwd)
         try {
             $sPlain = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($pBSTR)
-            $oNewCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($sPfxPath, $sPlain)
+            $oNewCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($sPfxPath, $sPlain, $eKeyStorageFlags)
             break
         } catch {
             Write-Host "Cannot open the PFX with this password. Please try again." -ForegroundColor Red
@@ -85,6 +97,8 @@
     return [pscustomobject]@{
         PfxPath     = $sPfxPath
         Password    = $ssPfxPwd
+        PrivateKeyPath = $sPrivateKeyPath
+        PrivateKeyPassword = $ssPrivateKeyPassword
         Certificate = $oNewCert
     }
 }

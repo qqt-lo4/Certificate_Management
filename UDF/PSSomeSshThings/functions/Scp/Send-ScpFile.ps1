@@ -22,14 +22,14 @@
         Author  : Loïc Ade
         Version : 1.0.0
     #>
-    Param($Session, $Channel, [System.IO.FileInfo]$File, [bool]$PreserveTimestamp, [int]$TimeoutMs)
+    Param($Session, $Channel, [System.IO.FileInfo]$File, [bool]$PreserveTimestamp, [int]$TimeoutMs, [string]$FileMode = '0644')
     $oEncoding = $Session.Encoding
     if ($PreserveTimestamp) {
         $sTimes = "T$(ConvertTo-SshUnixTime $File.LastWriteTimeUtc) 0 $(ConvertTo-SshUnixTime $File.LastAccessTimeUtc) 0`n"
         Send-SshChannelData $Session $Channel ($oEncoding.GetBytes($sTimes))
         Read-ScpAcknowledgement $Session $Channel $TimeoutMs
     }
-    Send-SshChannelData $Session $Channel ($oEncoding.GetBytes("C0644 $($File.Length) $($File.Name)`n"))
+    Send-SshChannelData $Session $Channel ($oEncoding.GetBytes("C$FileMode $($File.Length) $($File.Name)`n"))
     Read-ScpAcknowledgement $Session $Channel $TimeoutMs
     $oStream = [System.IO.File]::OpenRead($File.FullName)
     try {
