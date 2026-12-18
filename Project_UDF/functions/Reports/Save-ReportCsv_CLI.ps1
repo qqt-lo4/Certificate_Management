@@ -20,11 +20,10 @@
         return
     }
 
-    $sReportFile = $sReportPath
     $Menu = New-Menu -Text "Report saved: $sReportPath" -Content @(
-        New-MenuItem -Text "&Open the file" -Content { Invoke-Item -LiteralPath $sReportFile }.GetNewClosure()
-        New-MenuItem -Text "Open the &folder containing the file" -Content { Start-Process -FilePath explorer.exe -ArgumentList "/select,`"$sReportFile`"" }.GetNewClosure()
-        New-MenuItem -Text "&Copy the file path" -Content { Set-Clipboard -Value $sReportFile }.GetNewClosure()
+        New-MenuItem -Text "&Open the file" -Content { Invoke-Item -LiteralPath $sReportPath }
+        New-MenuItem -Text "Open the &folder containing the file" -Content { Start-Process -FilePath explorer.exe -ArgumentList "/select,`"$sReportPath`"" }
+        New-MenuItem -Text "&Copy the file path" -Content { Set-Clipboard -Value $sReportPath }
     ) -OtherMenuItems (New-MenuAction -Text "&Back" -Back) -SeparatorColor Blue
     Invoke-Menu -Menu $Menu
 }
