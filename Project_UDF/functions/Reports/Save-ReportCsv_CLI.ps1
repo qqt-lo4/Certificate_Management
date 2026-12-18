@@ -20,10 +20,25 @@
         return
     }
 
+    # $aDialogItems = @(
+    #     New-CLIDialo
+    # )
     $Menu = New-Menu -Text "Report saved: $sReportPath" -Content @(
-        New-MenuItem -Text "&Open the file" -Content { Invoke-Item -LiteralPath $sReportPath }
-        New-MenuItem -Text "Open the &folder containing the file" -Content { Start-Process -FilePath explorer.exe -ArgumentList "/select,`"$sReportPath`"" }
-        New-MenuItem -Text "&Copy the file path" -Content { Set-Clipboard -Value $sReportPath }
+        New-MenuItem -Text "&Open the file" -Content { 
+            Invoke-Item -LiteralPath $sReportPath
+            Write-Host "File opened." -ForegroundColor Green
+            Invoke-Pause 
+        }
+        New-MenuItem -Text "Open the &folder containing the file" -Content { 
+            Start-Process -FilePath explorer.exe -ArgumentList "/select,`"$sReportPath`""
+            Write-Host "Folder opened." -ForegroundColor Green
+            Invoke-Pause 
+        }
+        New-MenuItem -Text "&Copy the file path" -Content { 
+            Set-Clipboard -Value $sReportPath
+            Write-Host "Path copied to the clipboard." -ForegroundColor Green
+            Invoke-Pause 
+        }
     ) -OtherMenuItems (New-MenuAction -Text "&Back" -Back) -SeparatorColor Blue
-    Invoke-Menu -Menu $Menu
+    Invoke-Menu -Menu $Menu | Out-Null
 }

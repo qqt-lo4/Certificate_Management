@@ -15,6 +15,10 @@
         Current depth level in menu hierarchy. Default: 0 (root menu).
         Used internally for recursive sub-menu navigation.
 
+    .PARAMETER OverwriteOnReturn
+        For menus whose items write nothing to the console: after an item runs, the menu is
+        redrawn over itself instead of being displayed a second time below.
+
     .EXAMPLE
         $menu = New-Menu -Text "Main Menu" -Content @(
             New-MenuItem -Text "Option 1" -Content { Write-Host "Selected" }
@@ -23,10 +27,12 @@
 
     .NOTES
         Author: Loïc Ade
-        Version: 1.1.0
+        Version: 1.2.0
 
         CHANGELOG:
 
+        Version 1.2.0 - 2026-12-18
+            - Added OverwriteOnReturn switch
         Version 1.1.0 - 2026-04-04 - Loïc Ade
             - Added support for SeparatorWidthMode from New-Menu
 
@@ -36,7 +42,9 @@
     Param(
         [Parameter(Position = 0)]
         [object]$Menu,
-        [int]$Depth = 0
+        [int]$Depth = 0,
+        # For menus whose items write nothing to the console: redraw the menu in place after an item
+        [switch]$OverwriteOnReturn
     )
     Begin {
         if ($Menu.Type -ne "menu") {
@@ -98,6 +106,12 @@
                 }
             }
             if ($null -eq $oDialogResult) {
+                if ($OverwriteOnReturn) {
+                    # Items write nothing: go back up so the menu is redrawn over itself instead of below
+                    # GetTextHeight() counts static and dynamic rows; +1 for the blank line written after the dialog
+                    $iMenuHeight = $oDialog.GetTextHeight() + 1
+                    [System.Console]::SetCursorPosition(0, [Math]::Max(0, [System.Console]::CursorTop - $iMenuHeight))
+                }
                 continue
             }
             switch ($oDialogResult.PSObject.TypeNames[0]) {
