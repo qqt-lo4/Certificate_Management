@@ -12,6 +12,8 @@
         ReportTemplateFilter = ""
         ReportTemplateExcludeFilter = ""
         ReportDaysAhead = 30
+        SqlCmsServer = ""
+        SqlCertificateTemplate = ""
     }
     foreach ($sProperty in $hDefaults.Keys) {
         if (-not $oConfig.PSObject.Properties[$sProperty]) {

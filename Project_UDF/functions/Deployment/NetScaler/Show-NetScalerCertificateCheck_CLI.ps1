@@ -106,7 +106,7 @@
                     New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
                     $sReportPath = Join-Path $sOutputDir ("NetScalerCertificates_{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
                     $aChecks | Select-Object HostName, Port, VirtualServer, Type, Source, Status, CertificateSubject, Issuer, Thumbprint, SerialNumber, SAN, CertificateTemplate, NotBefore, NotAfter |
-                        Export-Csv -Path $sReportPath -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+                        Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
                     Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
                 }
                 continue

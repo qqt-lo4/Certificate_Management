@@ -58,7 +58,7 @@ Write-Progress -Activity "Loading script modules" -Status "Loading end" -Percent
 #endregion Include
 
 #region script info
-#scriptVersion=3.3
+#scriptVersion=3.4
 #endregion script info
 
 #region Release notes
@@ -301,6 +301,22 @@ Changed:
   current certificate exists. Only the server name is filled in, for instance to replace a
   self-signed certificate holding wrong information without clearing every field by hand.
 
+3.4 (2026-12-18):
+- New "Reporting" menu grouping the reports: expiring AD CS certificates, PKI health, Nameshield
+  certificates, SQL Server certificates from a CMS (all instances / expiring soon) and the NetScaler
+  certificate check (moved here from Deploy; the other entries remain in their original menus).
+- SQL Server CMS certificate reports: reads the registered servers of a Central Management Server,
+  retrieves each instance TLS certificate (HOST, HOST\INSTANCE, HOST,PORT and HOST\INSTANCE,PORT
+  formats; real port found through SQL Browser is reported) and flags Expired, Expiring, SelfSigned,
+  WrongTemplate, Unreachable and DnsFailed. Table with Instance, Port, Subject, SAN, expiry,
+  template and status; CSV export with all CMS columns (group, path, description) to spot
+  instances kept in disabled folders.
+- New settings SqlCmsServer and SqlCertificateTemplate (empty template disables the template check).
+- Get-SqlInstanceHostName handles ",port"; Get-CertificateFromSqlServer returns the resolved port.
+- Write-CertificateToHost now uses the CLIDialog framework (adaptive separators) and certificate
+  viewers wait for a keypress (Invoke-Pause) so the certificate stays visible in small windows.
+- CSV exports are written as UTF-8 with BOM (accents correctly displayed in Excel).
+
 #>
 #endregion Release notes
 
@@ -361,7 +377,14 @@ $Menu = New-Menu -Text "What do you want to do?" -Content @(
         New-MenuItem -Text "&SQL Server" -Content { Set-MSSqlCertificate_CLI }
         New-MenuItem -Text "ESX&i host (standalone)" -Content { Set-ESXiCertificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }
         New-MenuItem -Text "&Trellix ePO console" -Content { Set-EPOCertificate_CLI -OpenSSLPath $OpenSSLPath }
-        New-MenuItem -Text "&NetScaler ADC certificate checks" -Content { Show-NetScalerCertificateCheck_CLI }
+    ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
+    New-Menu -Text "&Reporting" -Content @(
+        New-MenuItem -Text "Certificates e&xpiring soon (AD CS)" -Content { Show-ExpiringCertificates_CLI }
+        New-MenuItem -Text "&PKI health report" -Content { Show-PKIHealth_CLI }
+        New-MenuItem -Text "&Nameshield certificates" -Content { Show-NameshieldCertificates_CLI }
+        New-MenuItem -Text "&SQL Server certificates (CMS, all instances)" -Content { Show-SqlCmsCertificates_CLI }
+        New-MenuItem -Text "SQL Server certificates expiring soon (&CMS)" -Content { Show-SqlCmsCertificates_CLI -ExpiringOnly }
+        New-MenuItem -Text "N&etScaler ADC certificate checks" -Content { Show-NetScalerCertificateCheck_CLI }
     ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
     New-MenuItem -Text "&View a certificate" -Content { Show-Certificate_CLI -OpenSSLPath $OpenSSLPath }
     New-MenuItem -Text "Export / &Convert certificate" -Content { Convert-Certificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }

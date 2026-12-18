@@ -38,6 +38,8 @@
         "TemplateFilter" = @{ DefaultValue = $Config.Value.TemplateFilter; ValidationScript = $sRegexValidation; ValidationErrorReason = 'Invalid regular expression.' }
         "ReportTemplateFilter" = @{ DefaultValue = $Config.Value.ReportTemplateFilter; ValidationScript = $sRegexValidation; ValidationErrorReason = 'Invalid regular expression.' }
         "ReportTemplateExcludeFilter" = @{ DefaultValue = $Config.Value.ReportTemplateExcludeFilter; ValidationScript = $sRegexValidation; ValidationErrorReason = 'Invalid regular expression.' }
+        "SqlCmsServer" = @{ DefaultValue = $Config.Value.SqlCmsServer }
+        "SqlCertificateTemplate" = @{ DefaultValue = $Config.Value.SqlCertificateTemplate }
         "ReportDaysAhead" = @{
             DefaultValue = $Config.Value.ReportDaysAhead
             ValidationScript = {

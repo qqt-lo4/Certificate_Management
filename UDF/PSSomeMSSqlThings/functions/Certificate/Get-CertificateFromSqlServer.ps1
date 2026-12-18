@@ -36,6 +36,10 @@ function Get-CertificateFromSqlServer {
         Do not try a direct TLS connection when the TDS exchange fails. Useful to tell a SQL Server
         from another TLS service on the same port (any TLS server answers a direct TLS connection).
 
+    .PARAMETER ResolvedPort
+        Reference receiving the TCP port actually used (given, resolved with the SQL Server Browser,
+        or 1433). Set as soon as the port is known, even when the connection then fails.
+
     .OUTPUTS
         [System.Security.Cryptography.X509Certificates.X509Certificate2]. The server certificate.
 
@@ -50,10 +54,12 @@ function Get-CertificateFromSqlServer {
 
     .NOTES
         Author  : Loïc Ade
-        Version : 1.1.0
+        Version : 1.2.0
 
         CHANGELOG:
 
+        Version 1.2.0 - 2026-12-18 - Loïc Ade
+            - New ResolvedPort reference: the TCP port actually used
         Version 1.1.0 - 2026-11-06 - Loïc Ade
             - New TdsOnly switch: no direct TLS fallback
             - Moved from PSSomeCertificatesThings to PSSomeMSSqlThings
@@ -75,7 +81,8 @@ function Get-CertificateFromSqlServer {
         [int]$TimeoutSeconds = 10,
         [switch]$TdsOnly,
         [System.Security.Authentication.SslProtocols]$SslProtocol = [System.Security.Authentication.SslProtocols]::None,
-        [ref]$TlsDetails
+        [ref]$TlsDetails,
+        [ref]$ResolvedPort
     )
     Begin {
         # Stream that carries the TLS handshake inside TDS PRELOGIN packets (type 0x12)
@@ -267,6 +274,7 @@ namespace PSSomeMSSqlThings {
             1433
         }
         Write-Verbose "Connecting to $ComputerName on TCP port $iPort"
+        if ($ResolvedPort) { $ResolvedPort.Value = $iPort }
         $hHandshake = @{ TargetHost = $ComputerName; SslProtocol = $SslProtocol }
         if ($PSBoundParameters.ContainsKey('TlsDetails')) { $hHandshake.TlsDetails = $TlsDetails }
 

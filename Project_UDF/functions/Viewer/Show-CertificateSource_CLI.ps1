@@ -117,6 +117,7 @@
             Format-ListCustom -IgnoreEmptyProperties -PropertiesColor Green -PropertiesValuesToColor @(
                 @{ Property = 'Certificate source'; Color = $cPKISourceColor; Pattern = '(?s)^.*$' }
             )
+        Invoke-Pause
 
         # DNS and IP SAN: the ones the certificate request form accepts
         $aRequestSAN = @(Get-CertificateSAN -Certificate $oCert -AsList | Where-Object { $_.Type -in "DNS_NAME", "IP_ADDRESS" } | ForEach-Object { $_.Value })

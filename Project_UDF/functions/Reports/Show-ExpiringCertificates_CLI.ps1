@@ -102,7 +102,7 @@
                 New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
                 $sReportPath = Join-Path $sOutputDir ("ExpiringCertificates_{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
                 $aRows | Select-Object CAName, CommonName, SAN, CertificateTemplate, IssuedOn, NotAfter, DaysRemaining, RevocationStatus, RevocationDetails, RequesterName, SerialNumber, RequestID, SubmittedWhen, ResolvedWhen, CertificateHash |
-                    Export-Csv -Path $sReportPath -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+                    Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
                 Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
             }
             continue

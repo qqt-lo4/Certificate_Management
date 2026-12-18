@@ -16,8 +16,8 @@
         'IssuedOn', 'CommonName', 'SAN', 'NotAfter', 'DaysRemaining', 'SerialNumber', 'CertificateHash', 'RevocationStatus', 'RevocationDetails') |
         Format-ListCustom -IgnoreEmptyProperties -PropertiesColor Green
     Write-Host ''
+    Invoke-Pause
 
-    $aActions = @()
     if ($bHasCertificate) {
         $aActions = @(
             [PSCustomObject]@{ Id = 'Renew'; Text = 'Renew this certificate (review the prefilled request)' }

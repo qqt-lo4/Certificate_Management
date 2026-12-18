@@ -9,8 +9,6 @@
     )
     $oCert = $Certificate
 
-    Write-Host ""
-    Write-Host "--------------------------- Certificate ---------------------------" -ForegroundColor Blue
     $hCertificateInfo = [ordered]@{ Subject = $oCert.Subject }
     $aValueColors = @()
 
@@ -103,12 +101,30 @@
         Write-Verbose "Cannot read certificate URLs: $_"
     }
     $hCertificateInfo['Private key'] = if ($oCert.HasPrivateKey) { "Yes" } else { "No" }
-    [pscustomobject]$hCertificateInfo | Format-ListCustom -IgnoreEmptyProperties -PropertiesColor Green -PropertiesValuesToColor $aValueColors
-
+    # The dialog framework sizes the separators to the content; the rows are only drawn, not invoked
+    $hValueColors = @{}
+    foreach ($hColor in $aValueColors) { $hValueColors[$hColor.Property] = $hColor.Color }
+    $aRows = @(New-CLIDialogSeparator -Text "Certificate" -AutoLength)
+    foreach ($sProperty in $hCertificateInfo.Keys) {
+        $aValueLines = @(@($hCertificateInfo[$sProperty]) | Where-Object { $null -ne $_ -and "$_" -ne "" } | ForEach-Object { "$_" })
+        if ($aValueLines.Count -eq 0) { continue }
+        $hPropertyParameters = @{
+            Header = $sProperty
+            Text = $aValueLines
+            HeaderForegroundColor = [System.ConsoleColor]::Green
+        }
+        if ($hValueColors.ContainsKey($sProperty)) { $hPropertyParameters.TextForegroundColor = $hValueColors[$sProperty] }
+        $aRows += New-CLIDialogProperty @hPropertyParameters
+    }
+    if ($SkipChainCheck) { $aRows += New-CLIDialogSeparator -AutoLength }
+    $oDialog = New-CLIDialog -Rows $aRows
+    $iSeparatorWidth = $oDialog.GetTextWidth()
+    Write-Host ""
+    $oDialog.DrawStatic()
     if ($SkipChainCheck) { return }
 
     # Chain validation on this computer (revocation checked online, may take a few seconds)
-    Write-Host "-------------------------- Chain check ----------------------------" -ForegroundColor Blue
+    (New-CLIDialogSeparator -Text "Chain check" -AutoLength).Draw($iSeparatorWidth)
     $oChain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
     try {
         $oChain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::Online
@@ -138,6 +154,6 @@
     } finally {
         $oChain.Reset()
     }
-    Write-Host "-------------------------------------------------------------------" -ForegroundColor Blue
+    (New-CLIDialogSeparator -AutoLength).Draw($iSeparatorWidth)
     Write-Host ""
 }
