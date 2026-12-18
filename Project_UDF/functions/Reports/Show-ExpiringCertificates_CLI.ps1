@@ -98,12 +98,8 @@
         if (Test-DialogAction $oSelection -Action 'Exit') { return $oSelection }
         if ($oSelection.PSTypeNames -and $oSelection.PSTypeNames[0] -eq 'DialogResult.Action.Other') {
             if ($oSelection.Value -eq 'ExportReport') {
-                $sOutputDir = Get-ScriptDir -OutputDir
-                New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
-                $sReportPath = Join-Path $sOutputDir ("ExpiringCertificates_{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-                $aRows | Select-Object CAName, CommonName, SAN, CertificateTemplate, IssuedOn, NotAfter, DaysRemaining, RevocationStatus, RevocationDetails, RequesterName, SerialNumber, RequestID, SubmittedWhen, ResolvedWhen, CertificateHash |
-                    Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
-                Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
+                Save-ReportCsv_CLI -InputObject $aRows -FilePrefix 'ExpiringCertificates' `
+                    -Properties CAName, CommonName, SAN, CertificateTemplate, IssuedOn, NotAfter, DaysRemaining, RevocationStatus, RevocationDetails, RequesterName, SerialNumber, RequestID, SubmittedWhen, ResolvedWhen, CertificateHash
             }
             continue
         }

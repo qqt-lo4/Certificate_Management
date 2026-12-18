@@ -316,6 +316,9 @@ Changed:
 - Write-CertificateToHost now uses the CLIDialog framework (adaptive separators) and certificate
   viewers wait for a keypress (Invoke-Pause) so the certificate stays visible in small windows.
 - CSV exports are written as UTF-8 with BOM (accents correctly displayed in Excel).
+- After a CSV report is generated, a menu (Save-ReportCsv_CLI) offers to open the file, open its
+  folder, copy its path or go back to the report list; shared by the AD CS, PKI health, SQL CMS
+  and NetScaler reports.
 
 #>
 #endregion Release notes

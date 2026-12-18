@@ -102,12 +102,8 @@
 
             if ($oSelection.PSTypeNames -and $oSelection.PSTypeNames[0] -eq 'DialogResult.Action.Other') {
                 if ($oSelection.Value -eq 'ExportReport') {
-                    $sOutputDir = Get-ScriptDir -OutputDir
-                    New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
-                    $sReportPath = Join-Path $sOutputDir ("NetScalerCertificates_{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-                    $aChecks | Select-Object HostName, Port, VirtualServer, Type, Source, Status, CertificateSubject, Issuer, Thumbprint, SerialNumber, SAN, CertificateTemplate, NotBefore, NotAfter |
-                        Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
-                    Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
+                    Save-ReportCsv_CLI -InputObject $aChecks -FilePrefix 'NetScalerCertificates' `
+                        -Properties HostName, Port, VirtualServer, Type, Source, Status, CertificateSubject, Issuer, Thumbprint, SerialNumber, SAN, CertificateTemplate, NotBefore, NotAfter
                 }
                 continue
             }

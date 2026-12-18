@@ -175,12 +175,8 @@
         if (Test-DialogAction $oSelection -Action 'Exit') { return $oSelection }
         if ($oSelection.PSTypeNames -and $oSelection.PSTypeNames[0] -eq 'DialogResult.Action.Other') {
             if ($oSelection.Value -eq 'ExportReport') {
-                $sOutputDir = Get-ScriptDir -OutputDir
-                New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
-                $sReportPath = Join-Path $sOutputDir ("{0}_{1}.csv" -f $(if ($ExpiringOnly) { 'SqlCmsExpiringCertificates' } else { 'SqlCmsCertificates' }), (Get-Date -Format 'yyyyMMdd-HHmmss'))
-                $aRows | Select-Object RegisteredName, SqlInstance, GroupName, GroupPath, Description, Port, Subject, SAN, Issuer, NotAfter, DaysRemaining, Template, Status, Error |
-                    Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
-                Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
+                Save-ReportCsv_CLI -InputObject $aRows -FilePrefix $(if ($ExpiringOnly) { 'SqlCmsExpiringCertificates' } else { 'SqlCmsCertificates' }) `
+                    -Properties RegisteredName, SqlInstance, GroupName, GroupPath, Description, Port, Subject, SAN, Issuer, NotAfter, DaysRemaining, Template, Status, Error
             }
             continue
         }

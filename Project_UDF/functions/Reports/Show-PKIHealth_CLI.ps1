@@ -46,12 +46,8 @@
         if (Test-DialogAction $oSelection -Action 'Exit') { return $oSelection }
         if ($oSelection.PSTypeNames -and $oSelection.PSTypeNames[0] -eq 'DialogResult.Action.Other') {
             if ($oSelection.Value -eq 'ExportReport') {
-                $sOutputDir = Get-ScriptDir -OutputDir
-                New-Item -Path $sOutputDir -ItemType Directory -Force | Out-Null
-                $sReportPath = Join-Path $sOutputDir ("PKIHealth_{0}.csv" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-                $aFindings | Select-Object Status, Authority, Check, Details, URL, ThisUpdate, NextUpdate |
-                    Export-Csv -Path $sReportPath -NoTypeInformation -Encoding utf8BOM -Delimiter ';'
-                Write-Host "Report saved to: $sReportPath" -ForegroundColor Cyan
+                Save-ReportCsv_CLI -InputObject $aFindings -FilePrefix 'PKIHealth' `
+                    -Properties Status, Authority, Check, Details, URL, ThisUpdate, NextUpdate
             }
             continue
         }
