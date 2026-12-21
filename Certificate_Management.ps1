@@ -58,7 +58,7 @@ Write-Progress -Activity "Loading script modules" -Status "Loading end" -Percent
 #endregion Include
 
 #region script info
-#scriptVersion=3.4
+#scriptVersion=3.5
 #endregion script info
 
 #region Release notes
@@ -320,6 +320,20 @@ Changed:
   folder, copy its path or go back to the report list; shared by the AD CS, PKI health, SQL CMS
   and NetScaler reports.
 
+3.5 (2026-12-21):
+- Added "Create PFX from files" to the main menu. The existing working-folder workflow remains
+  under Internal PKI > Advanced certificate generation > Create PFX.
+- Enter a friendly name, a private key, separate key and PFX passwords and one certificate path
+  per line. The chain is rebuilt in any order, optionally using Windows stores for missing issuers.
+  Paths copied from Explorer may include double quotes.
+- Specify a new .pfx file or an existing folder to create <friendly name>.pfx without overwriting
+  an existing file. Empty password fields are accepted and OpenSSL export errors are reported.
+- For password-protected files, "Compatibility" offers 3DES/SHA-1 for Windows Server 2016 and
+  earlier instead of the default AES-256/SHA-256.
+- PFX and CSV exports share Show-CLIDialogGeneratedFile in PSSomeCLIThings. The menu offers to
+  open the file, show it in Explorer, copy its path or go back. The initial selection is the
+  folder for PFX files and the file itself for CSV reports.
+
 #>
 #endregion Release notes
 
@@ -390,6 +404,7 @@ $Menu = New-Menu -Text "What do you want to do?" -Content @(
         New-MenuItem -Text "N&etScaler ADC certificate checks" -Content { Show-NetScalerCertificateCheck_CLI }
     ) -OtherMenuItems $aOtherMenuItems -SeparatorColor Blue
     New-MenuItem -Text "&View a certificate" -Content { Show-Certificate_CLI -OpenSSLPath $OpenSSLPath }
+    New-MenuItem -Text "Create &PFX from files" -Content { New-PFXFromFiles_CLI -OpenSSLPath $OpenSSLPath }
     New-MenuItem -Text "Export / &Convert certificate" -Content { Convert-Certificate_CLI -OpenSSLPath $OpenSSLPath | Out-Null }
     New-MenuItem -Text "&Settings" -Content { Edit-ScriptConfig -Config ([ref]$ScriptConfig) }
 ) -OtherMenuItems $mExit -SeparatorColor Blue

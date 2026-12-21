@@ -54,8 +54,10 @@ The main menu offers:
 3. **External PKI** - **Nameshield**: view certificates, order a certificate or retrieve an ordered certificate
 4. **Deploy a certificate** - Push a certificate to a remote server, deploy to an APC Network Management Card, RDS, SQL Server, a standalone ESXi host or the Trellix ePO console, or inspect NetScaler ADC certificates
 5. **View a certificate** - Display the details of a certificate
-6. **Export / Convert certificate** - Convert a PFX to other formats
-7. **Settings** - Configure selection and report filters
+6. **Create PFX from files** - Enter the friendly name, private key and password, then one certificate path per line in any order. **Other certificates** enables lookup of missing issuers in Windows stores. Enter a new `.pfx` file path or an existing folder to create `<friendly name>.pfx` there. Paths copied from Windows Explorer may include double quotes. Existing files are not overwritten. After creation, press Enter to show the PFX in Explorer, or choose to open the file, copy its path or go back. The working-folder workflow remains under **Internal PKI > Advanced certificate generation > Create PFX**.
+   - **Compatibility** - For password-protected PFX files, leave **Legacy Windows** unchecked for AES-256/SHA-256 (Windows Server 2019 and later, Windows 11). Select it for [older Windows importers](https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/cannot-import-aes256-sha256-encrypted-pfx-certificate) such as Server 2012, 2012 R2 or 2016 that require 3DES/SHA-1. Without an output password, the private key is not encrypted.
+7. **Export / Convert certificate** - Convert a PFX to other formats
+8. **Settings** - Configure selection and report filters
 
 Under **Internal PKI**, **Certificates expiring soon** lets you set report parameters, select a certificate to view its details and CA request metadata, then choose renewal, CSR-only generation, Windows viewer or OpenSSL. CSV export and returning from a detail view reuse the loaded report without querying the PKI again. **PKI health report** checks CA discovery, DNS, CA certificate validity, published templates, CRLs in AD and CRL distribution point endpoints, with CSV export.
 
@@ -196,6 +198,16 @@ The `input/config.json` file allows filtering CA and template lists using regex 
 These filters can also be edited from the **Settings** menu.
 
 ## Release Notes
+
+### 3.5 (2026-12-21)
+- Added **Create PFX from files** to the main menu without moving the existing working-folder workflow. The form accepts separate key and PFX passwords, quoted paths and certificate files in any order, with optional Windows store lookup for missing issuers.
+- Choose a new `.pfx` path or an existing folder to create `<friendly name>.pfx` without overwriting an existing file. Empty password fields are accepted and OpenSSL export errors are reported.
+- Added **Compatibility** for password-protected PFX files: AES-256/SHA-256 by default or 3DES/SHA-1 for Windows Server 2016 and earlier.
+- PFX and CSV exports now share `Show-CLIDialogGeneratedFile`. Press Enter to show the PFX in Explorer or open the CSV report. Both menus also offer to copy the path or go back.
+
+### 3.4 (2026-12-18)
+- Grouped certificate reports under **Reporting** and added SQL Server CMS reports for all instances or certificates expiring soon, with `SqlCmsServer` and `SqlCertificateTemplate` settings.
+- Improved SQL Server port detection and certificate display in small consoles. CSV reports now use UTF-8 with BOM and offer a menu to open the file or its folder, copy the path or go back.
 
 ### 3.3 (2026-12-15)
 - Added **Trellix ePO console** under **Deploy a certificate**: replaces the HTTPS certificate of the ePO console through the Tomcat keystore of the server (keytool of the ePO JRE, keystore password kept on the server), without the PKCS#1 key file of the console page. The previous keystore is saved beside it; after the restart of the Application Server service, the presented certificate is checked and the previous keystore is put back automatically when the new certificate does not come. Backups can be restored from the menu.

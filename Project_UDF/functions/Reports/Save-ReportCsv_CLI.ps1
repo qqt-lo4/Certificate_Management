@@ -20,27 +20,5 @@
         return
     }
 
-    Invoke-CLIDialog -InputObject @(
-        New-CLIDialogSeparator -Text "Report generated successfully" -AutoLength
-        New-CLIDialogProperty -Header "Report path" -Text $sReportPath
-        New-CLIDialogSeparator -AutoLength
-        New-CLIDialogButton -Text "&Open the file" -Object { 
-            Invoke-Item -LiteralPath $sReportPath
-            Write-Host "File opened." -ForegroundColor Green
-            Invoke-Pause 
-        } -AddNewLine
-        New-CLIDialogButton -Text "Open &folder containing the file" -Object { 
-            Start-Process -FilePath explorer.exe -ArgumentList "/select,`"$sReportPath`""
-            Write-Host "Folder opened." -ForegroundColor Green
-            Invoke-Pause 
-        } -AddNewLine
-        New-CLIDialogButton -Text "&Copy the file path" -Object { 
-            Set-Clipboard -Value $sReportPath
-            Write-Host "Path copied to the clipboard." -ForegroundColor Green
-            Invoke-Pause 
-        } -AddNewLine
-        New-CLIDialogSeparator -AutoLength
-        New-CLIDialogButton -Text "&Back" -Back -Object { return $null } -AddNewLine
-        New-CLIDialogSeparator -AutoLength
-    )
+    Show-CLIDialogGeneratedFile -Path $sReportPath -Label "Report" -DefaultOpenFile
 }

@@ -277,6 +277,9 @@
         }
         Write-Verbose -Message ("openssl " + ([System.String]::Join(" ", $aOpenSSLArgs)))
         &$openssl $aOpenSSLArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "OpenSSL PKCS#12 export failed (exit code $LASTEXITCODE)."
+        }
     } finally {
         Remove-Item Env:\PSCERT_PFXOUT -ErrorAction SilentlyContinue
         Remove-Item Env:\PSCERT_PFXKEYIN -ErrorAction SilentlyContinue

@@ -1124,6 +1124,7 @@
 
     $hResult | Add-Member -MemberType ScriptMethod -Name "GetValue" -Value {
         if ($this.PasswordChar) {
+            if ([string]::IsNullOrEmpty($this.Text)) { return $null }
             return $this.Text | ConvertTo-SecureString -AsPlainText -Force
         } else {
             if ($this.ValueConvertFunction) {
